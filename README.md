@@ -166,7 +166,7 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `HTTP_CONNECT_TIMEOUT` | `PT5S` | How long to wait for a connection to another service |
 | `HTTP_RESPONSE_TIMEOUT` | `PT2M` | How long to wait for the first byte of an answer |
 | `HTTP_MAX_CONNECTIONS` | `200` | Connections kept open to the other services |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Browser origins allowed to call the API directly. The UI normally calls through its proxy |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Browser origins allowed to call the API directly. The UI normally calls through its proxy |
 | `PLATFORM_LOGGING_SLOW_THRESHOLD` | `PT1S` | Calls slower than this are logged as slow |
 | `SHUTDOWN_TIMEOUT` | `20s` | Time given to running answers before the service stops |
 

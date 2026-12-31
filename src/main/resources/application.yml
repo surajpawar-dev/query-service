@@ -124,8 +124,8 @@ platform:
     slow-threshold: ${PLATFORM_LOGGING_SLOW_THRESHOLD:PT1S}
   cors:
     # The UI normally calls through its nginx proxy; list origins only for direct calls.
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
-    allowed-methods: GET,POST,OPTIONS
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+    allowed-methods: GET,POST,PUT,DELETE,OPTIONS
   api:
     title: RAG query service
     description: Answers questions from the uploaded documents, streamed as server-sent events

@@ -1,3 +1,10 @@
+spring:
+  # Matches the query-db container from the root docker-compose.yml.
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5436/query?options=-c%20TimeZone=UTC}
+    username: ${DATABASE_USERNAME:query}
+    password: ${DATABASE_PASSWORD:query}
+
 app:
   embedding-service:
     base-url: ${EMBEDDING_SERVICE_BASE_URL:http://localhost:8082}

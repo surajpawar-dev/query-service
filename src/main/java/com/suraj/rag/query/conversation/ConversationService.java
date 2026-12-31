@@ -1,0 +1,77 @@
+package com.suraj.rag.query.conversation;
+
+import com.suraj.rag.query.dto.ConversationDetail;
+import com.suraj.rag.query.dto.ConversationSummary;
+import com.suraj.rag.query.dto.PageResponse;
+import com.suraj.rag.query.dto.QueryHistoryMessage;
+import com.suraj.rag.query.dto.SourceChunk;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
+
+/** The signed-in person's saved chats, with each database call on the database pool. */
+@Service
+public class ConversationService {
+
+    private final ConversationStore store;
+    private final CurrentUser currentUser;
+    private final Scheduler databaseScheduler;
+
+    public ConversationService(
+            ConversationStore store,
+            CurrentUser currentUser,
+            @Qualifier(DatabaseSchedulerConfig.DATABASE_SCHEDULER) Scheduler databaseScheduler) {
+        this.store = store;
+        this.currentUser = currentUser;
+        this.databaseScheduler = databaseScheduler;
+    }
+
+    public Mono<PageResponse<ConversationSummary>> list(Pageable pageable) {
+        return asOwner(owner -> () -> PageResponse.from(store.list(owner, pageable)));
+    }
+
+    public Mono<ConversationSummary> create(String title) {
+        return asOwner(owner -> () -> store.create(owner, title));
+    }
+
+    public Mono<ConversationDetail> get(UUID conversationId) {
+        return asOwner(owner -> () -> store.get(owner, conversationId));
+    }
+
+    public Mono<ConversationSummary> rename(UUID conversationId, String title) {
+        return asOwner(owner -> () -> store.rename(owner, conversationId, title));
+    }
+
+    public Mono<Void> delete(UUID conversationId) {
+        return asOwner(
+                        owner ->
+                                () -> {
+                                    store.delete(owner, conversationId);
+                                    return Boolean.TRUE;
+                                })
+                .then();
+    }
+
+    public Mono<List<QueryHistoryMessage>> recordQuestion(UUID conversationId, String question) {
+        return asOwner(owner -> () -> store.recordQuestion(owner, conversationId, question));
+    }
+
+    public Mono<UUID> recordAnswer(UUID conversationId, String answer, List<SourceChunk> sources) {
+        return asOwner(owner -> () -> store.recordAnswer(owner, conversationId, answer, sources));
+    }
+
+    private <T> Mono<T> asOwner(Function<String, Callable<T>> call) {
+        return currentUser
+                .id()
+                .flatMap(
+                        owner ->
+                                Mono.fromCallable(call.apply(owner))
+                                        .subscribeOn(databaseScheduler));
+    }
+}

@@ -9,7 +9,8 @@ public enum ErrorCode implements ApiErrorCode {
     NO_CONTEXT_FOUND(HttpStatus.NOT_FOUND, "No relevant context was found for the question"),
     EMBEDDING_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "Searching the documents failed"),
     RERANK_FAILED(HttpStatus.BAD_GATEWAY, "Ranking the search results failed"),
-    LLM_STREAM_FAILED(HttpStatus.BAD_GATEWAY, "The language model did not answer");
+    LLM_STREAM_FAILED(HttpStatus.BAD_GATEWAY, "The language model did not answer"),
+    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Chat not found");
 
     private final HttpStatus status;
     private final String title;

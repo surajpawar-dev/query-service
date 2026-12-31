@@ -1,9 +1,9 @@
 package com.suraj.rag.query.controller;
 
 import com.suraj.rag.query.common.ApiPaths;
+import com.suraj.rag.query.conversation.ConversationalQueryService;
 import com.suraj.rag.query.dto.QueryRequest;
 import com.suraj.rag.query.dto.QueryStreamEvent;
-import com.suraj.rag.query.service.QueryOrchestrationService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -17,16 +17,16 @@ import reactor.core.publisher.Flux;
 @RequestMapping(ApiPaths.QUERY_BASE)
 public class QueryController {
 
-    private final QueryOrchestrationService queryOrchestrationService;
+    private final ConversationalQueryService queryService;
 
-    public QueryController(QueryOrchestrationService queryOrchestrationService) {
-        this.queryOrchestrationService = queryOrchestrationService;
+    public QueryController(ConversationalQueryService queryService) {
+        this.queryService = queryService;
     }
 
     @PostMapping(value = ApiPaths.QUERY_STREAM, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<QueryStreamEvent>> streamAnswer(
             @Valid @RequestBody QueryRequest request) {
-        return queryOrchestrationService.stream(request)
+        return queryService.stream(request)
                 .map(event -> ServerSentEvent.builder(event).event(event.type()).build());
     }
 }

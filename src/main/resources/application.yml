@@ -21,6 +21,17 @@ spring:
         enabled: false
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:20s}
+  # Saved chats. Database calls run on their own bounded thread pool, off the event loop.
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/query?options=-c%20TimeZone=UTC}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: ${DATABASE_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
 
 server:
   port: ${SERVER_PORT:8080}
@@ -32,6 +43,10 @@ app:
     # Time to the first byte; each client also limits the whole call.
     response-timeout: ${HTTP_RESPONSE_TIMEOUT:PT2M}
     max-connections: ${HTTP_MAX_CONNECTIONS:200}
+  conversations:
+    history-size: ${CONVERSATION_HISTORY_SIZE:12}
+    database-threads: ${CONVERSATION_DATABASE_THREADS:10}
+    database-queue-size: ${CONVERSATION_DATABASE_QUEUE_SIZE:1000}
   query:
     max-question-length: ${QUERY_MAX_QUESTION_LENGTH:2000}
     include-sources-by-default: ${QUERY_INCLUDE_SOURCES_BY_DEFAULT:true}

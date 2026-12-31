@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import com.suraj.rag.query.platform.PlatformConstants;
 import com.suraj.rag.query.service.QueryOrchestrationService;
+import com.suraj.rag.query.support.PostgresSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
@@ -16,7 +17,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 /** Every failure answers in the same problem format, with the caller's correlation id. */
 @SpringBootTest(properties = {"security.jwt.enabled=false", "app.query.max-question-length=20"})
 @AutoConfigureWebTestClient
-class ErrorResponsesTest {
+class ErrorResponsesTest extends PostgresSupport {
 
     private static final String STREAM = "/api/v1/query/stream";
 

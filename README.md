@@ -49,6 +49,8 @@ shared environment, the auth service (`rag-auth-service`).
 | --- | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `dev`, `sit`, `uat` or `prod` | Picks the settings profile |
 | `EMBEDDING_SERVICE_BASE_URL` | optional (`http://localhost:8082`) | **required** | Embedding service address |
+| `DATABASE_URL` | optional (port 5436) | **required** | JDBC URL of the Postgres that keeps saved chats, like `jdbc:postgresql://<host>:5432/query` |
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | optional (`query` / `query`) | **required** (from a secret) | Database login |
 | `LLM_PROVIDER` | optional (`ollama`) | **required**: `ollama` | LLM provider |
 | `LLM_BASE_URL` | optional (`http://localhost:11434`) | **required** | Ollama address |
 | `LLM_MODEL` | optional (`llama3.1`) | **required** | Chat model. It must already be pulled on that Ollama server |
@@ -77,6 +79,7 @@ in `stubs/`:
 
 | Container | Port | Stands in for | Returns |
 | --- | --- | --- | --- |
+| `query-db` | 5436 | The Postgres for saved chats | Empty database; Flyway creates the tables at startup |
 | `embedding-stub` | 8082 | `rag-embedding-service` search | One sample chunk |
 | `llm-stub` | 11434 | Ollama `/api/chat` | A short streamed answer |
 
@@ -133,6 +136,10 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `SERVER_PORT` | `8083` | HTTP port (the container uses 8080 inside) |
 | `EMBEDDING_SERVICE_BASE_URL` | `http://localhost:8082` | Embedding service address |
 | `EMBEDDING_SERVICE_REQUEST_TIMEOUT` | `PT30S` | Search timeout |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5436/query?options=-c%20TimeZone=UTC` | Saved chats database |
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `query` / `query` | Database login |
+| `CONVERSATION_HISTORY_SIZE` | `12` | How many earlier messages of a saved chat are sent with each new question (0 to 12) |
+| `CONVERSATION_DATABASE_THREADS` | `10` | Threads kept for database calls, so they never run on the request threads |
 | `QUERY_DEFAULT_TOP_K` | `5` | Chunks retrieved when the request gives no `topK` |
 | `QUERY_MAX_QUESTION_LENGTH` | `2000` | Longest accepted question |
 | `QUERY_INCLUDE_SOURCES_BY_DEFAULT` | `true` | Send the source chunks after the answer |
@@ -282,6 +289,7 @@ Accept: text/event-stream
 | `documentIds` | Optional. Limits the search to these documents |
 | `includeSources` | Optional. Defaults to `QUERY_INCLUDE_SOURCES_BY_DEFAULT` |
 | `history` | Optional, up to 12 earlier turns, each with `role` `user` or `assistant` |
+| `conversationId` | Optional. A saved chat to continue: its earlier messages are used in place of `history`, and the question and the finished answer are saved to it |
 
 Stream:
 
@@ -295,6 +303,21 @@ data:{"type":"sources","content":null,"sources":[{"documentId":"…","chunkId":"
 event:done
 data:{"type":"done","content":null,"sources":null}
 ```
+
+When the question belongs to a saved chat, the `done` event also carries `conversationId` and
+the saved answer's `messageId`.
+
+### Saved chats
+
+Each person sees only their own chats. With login off, every chat belongs to one local owner.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/v1/conversations?page=0&size=20` | Your chats, most recently used first |
+| `POST /api/v1/conversations` | Starts a chat. Body `{"title": "..."}` is optional; without a title the first question names it |
+| `GET /api/v1/conversations/{id}` | A chat with every message and its sources, oldest first |
+| `PATCH /api/v1/conversations/{id}` | Renames it, body `{"title": "..."}` |
+| `DELETE /api/v1/conversations/{id}` | Deletes it and its messages |
 
 Health and metrics: `/actuator/health`, `/actuator/info`, `/actuator/prometheus`. API docs:
 `/swagger-ui.html`.

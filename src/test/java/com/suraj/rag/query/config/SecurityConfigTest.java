@@ -2,6 +2,7 @@ package com.suraj.rag.query.config;
 
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
+import com.suraj.rag.query.support.PostgresSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
@@ -13,7 +14,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @SpringBootTest(
         properties = {"security.jwt.enabled=true", "security.jwt.issuer-uri=http://auth.test"})
 @AutoConfigureWebTestClient
-class SecurityConfigTest {
+class SecurityConfigTest extends PostgresSupport {
 
     @Autowired private WebTestClient client;
 

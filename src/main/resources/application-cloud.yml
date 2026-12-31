@@ -2,6 +2,12 @@
 # environment's file in S3 (see application-<env>) can override them. Nothing here falls
 # back to a local default, so a missing value stops startup.
 
+spring:
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+
 app:
   embedding-service:
     base-url: ${EMBEDDING_SERVICE_BASE_URL}

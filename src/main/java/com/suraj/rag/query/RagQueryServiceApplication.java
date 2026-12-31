@@ -1,5 +1,6 @@
 package com.suraj.rag.query;
 
+import com.suraj.rag.query.config.ConversationProperties;
 import com.suraj.rag.query.config.EmbeddingServiceProperties;
 import com.suraj.rag.query.config.HttpClientProperties;
 import com.suraj.rag.query.config.LlmProperties;
@@ -15,6 +16,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
     HttpClientProperties.class,
     EmbeddingServiceProperties.class,
     LlmProperties.class,
+    ConversationProperties.class,
     QueryProperties.class,
     RetrievalProperties.class,
     SecurityProperties.class

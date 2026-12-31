@@ -8,10 +8,35 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * A question to answer.
+ *
+ * @param conversationId a saved chat to continue; its earlier messages are used in place of {@code
+ *     history}, and the question and answer are saved to it
+ */
 public record QueryRequest(
         @NotBlank @Size(max = 2000) String question,
         QueryMode mode,
         @Min(1) @Max(50) Integer topK,
         List<UUID> documentIds,
         Boolean includeSources,
-        @Valid @Size(max = 12) List<QueryHistoryMessage> history) {}
+        @Valid @Size(max = 12) List<QueryHistoryMessage> history,
+        UUID conversationId) {
+
+    /** A question that is not part of a saved chat. */
+    public QueryRequest(
+            String question,
+            QueryMode mode,
+            Integer topK,
+            List<UUID> documentIds,
+            Boolean includeSources,
+            List<QueryHistoryMessage> history) {
+        this(question, mode, topK, documentIds, includeSources, history, null);
+    }
+
+    /** The same question with other earlier messages. */
+    public QueryRequest withHistory(List<QueryHistoryMessage> earlier) {
+        return new QueryRequest(
+                question, mode, topK, documentIds, includeSources, earlier, conversationId);
+    }
+}

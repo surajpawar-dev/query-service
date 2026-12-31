@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.suraj.rag.query.support.PostgresSupport;
 import com.suraj.rag.query.support.StubServer;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-class QueryStreamIT {
+class QueryStreamIT extends PostgresSupport {
 
     private static final StubServer EMBEDDING = new StubServer();
     private static final StubServer RERANKER = new StubServer();

@@ -5,6 +5,9 @@ public final class ApiPaths {
     public static final String QUERY_BASE = "/api/v1/query";
     public static final String QUERY_STREAM = "/stream";
 
+    public static final String CONVERSATIONS = "/api/v1/conversations";
+    public static final String CONVERSATION_BY_ID = "/{id}";
+
     public static final String ACTUATOR_HEALTH_ROOT = "/actuator/health";
     public static final String ACTUATOR_HEALTH = "/actuator/health/**";
     public static final String ACTUATOR_INFO = "/actuator/info";

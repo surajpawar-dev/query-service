@@ -83,7 +83,7 @@ public class OllamaChatClient implements LlmClient {
                         response ->
                                 response.message() != null && response.message().content() != null)
                 .map(response -> response.message().content())
-                .filter(token -> !token.isBlank())
+                .filter(token -> !token.isEmpty())
                 .onErrorMap(
                         exception ->
                                 new QueryException(

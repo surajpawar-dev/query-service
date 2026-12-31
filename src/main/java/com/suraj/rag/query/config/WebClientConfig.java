@@ -2,6 +2,8 @@ package com.suraj.rag.query.config;
 
 import com.suraj.rag.query.platform.PlatformConstants;
 import io.netty.channel.ChannelOption;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.web.reactive.function.client.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
@@ -27,16 +29,22 @@ class WebClientConfig {
 
     @Bean
     WebClient.Builder webClientBuilder(
-            HttpClientProperties properties, ConnectionProvider outboundConnections) {
+            HttpClientProperties properties,
+            ConnectionProvider outboundConnections,
+            ObjectProvider<WebClientCustomizer> customizers) {
         HttpClient httpClient =
                 HttpClient.create(outboundConnections)
                         .option(
                                 ChannelOption.CONNECT_TIMEOUT_MILLIS,
                                 Math.toIntExact(properties.connectTimeout().toMillis()))
                         .responseTimeout(properties.responseTimeout());
-        return WebClient.builder()
-                .clientConnector(new ReactorClientHttpConnector(httpClient))
-                .filter(correlationIdForwarding());
+        WebClient.Builder builder =
+                WebClient.builder()
+                        .clientConnector(new ReactorClientHttpConnector(httpClient))
+                        .filter(correlationIdForwarding());
+        // Spring's own customizers add tracing and client metrics to every outbound call
+        customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
+        return builder;
     }
 
     /** Sends the request's correlation id on, so one question can be followed across services. */

@@ -317,6 +317,20 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 Send `X-Correlation-Id` to follow one question through the logs of every service; the service
 makes one up when it is missing and returns it in the response.
 
+## Tracing and metrics
+
+- **Traces:** spans go over OTLP when `TRACING_EXPORT_ENABLED=true`, to
+  `OTLP_TRACING_ENDPOINT` (default `http://localhost:4318/v1/traces`).
+  `TRACING_SAMPLING_PROBABILITY` (default `1.0`) sets the share of requests traced.
+- **What is traced:** calls to other services carry the trace on. Health checks, metric scrapes
+  and login checks are left out.
+- **Logs:** each log line shows `[traceId-spanId]`.
+- **Metrics:** Prometheus metrics are at `/actuator/prometheus`, with a latency histogram for
+  every endpoint.
+
+The platform repo runs Jaeger, Prometheus and a Grafana dashboard with
+`docker compose --profile observability up -d`.
+
 ## Troubleshooting
 
 | What you see | What to check |

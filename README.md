@@ -1,106 +1,149 @@
 # RAG Query Service
 
-Spring Boot service for the final user-facing RAG query flow. It accepts a user question, searches relevant document chunks through `rag-embedding-service`, builds a grounded prompt, streams the prompt to an LLM, and returns a ChatGPT-style streaming response to the caller.
+Spring Boot service that answers a user's question from their documents. It asks
+`rag-embedding-service` for the most relevant chunks, builds a prompt grounded in them, sends it
+to an Ollama chat model, and streams the answer back to the caller as Server-Sent Events,
+followed by the source chunks for citations.
 
-## Responsibility
+It does not upload files, parse PDFs, create embeddings or write vectors. Those steps belong to
+the other services of the Document RAG Platform.
 
-This service owns:
-
-- User question API.
-- Retrieval orchestration through `rag-embedding-service`.
-- Prompt construction from retrieved chunks.
-- Streaming LLM answer generation.
-- Returning source chunks for citations.
-
-It does not upload files, parse PDFs, generate document chunks, create embeddings, or write vectors directly.
-
-## Runtime Flow
+## Where it fits
 
 ```text
-Client
-  -> rag-query-service
-      -> rag-embedding-service /api/v1/embeddings/search
-      -> Ollama /api/chat
-      -> Server-Sent Events response
+rag-ui / client ──► POST /api/v1/query/stream ──► rag-query-service
+                                                      │  POST /api/v1/embeddings/search  (rag-embedding-service)
+                                                      │  POST /api/chat                  (Ollama, streamed)
+                                                      └─► SSE: token … token, sources, done
 ```
 
-Recommended ownership:
+## Prerequisites
 
-- `rag-embedding-service` owns vector search and OpenSearch index details.
-- `rag-query-service` owns prompt orchestration and LLM answer streaming.
+| Tool | Version | Needed for |
+| --- | --- | --- |
+| JDK | 21 | Building and running from source |
+| Maven | none to install | The Maven wrapper (`./mvnw`, `mvnw.cmd`) downloads Maven 3.9 |
+| Docker with Docker Compose v2 | Docker 24+ | The stand-ins, or Ollama |
+| curl | any | The smoke test below |
 
-## Local Setup
+For real answers you need Ollama with a chat model (`llama3.1` by default, about 5 GB) and a
+running embedding service with indexed documents. For a first run you need neither: the compose
+file in this folder starts stand-ins that return a fixed answer.
 
-The parent `document-rag-platform/docker-compose.yml` runs this service with:
+## Quick start
 
-```text
-SPRING_PROFILES_ACTIVE=local
+### Option 1: run the whole platform (recommended)
+
+From the parent `document-rag-platform` folder:
+
+```bash
+docker compose up -d --build
 ```
 
-Local dependencies:
+This service is then on http://localhost:8083. The parent README explains the rest of the stack.
 
-- `rag-embedding-service` at `http://rag-embedding-service:8080` inside Docker.
-- Ollama at `http://ollama:11434` inside Docker.
-- Local LLM model pulled by the compose file.
+### Option 2: run this service on its own
 
-For standalone local runs outside Docker:
+This folder has its own `docker-compose.yml` with two WireMock stand-ins, configured by the files
+in `stubs/`:
 
-```powershell
-$env:SPRING_PROFILES_ACTIVE = "local"
-$env:EMBEDDING_SERVICE_BASE_URL = "http://localhost:8082"
-$env:LLM_BASE_URL = "http://localhost:11434"
-$env:LLM_MODEL = "llama3.1"
-.\mvnw.cmd spring-boot:run
-```
+| Container | Port | Stands in for | Returns |
+| --- | --- | --- | --- |
+| `embedding-stub` | 8082 | `rag-embedding-service` search | One sample chunk |
+| `llm-stub` | 11434 | Ollama `/api/chat` | A short streamed answer |
 
-## Higher Environment Infrastructure
+1. Start the stand-ins:
 
-For dev, staging, or production:
+   ```bash
+   docker compose up -d
+   ```
 
-```text
-SPRING_PROFILES_ACTIVE=prod
-```
+2. Run the service from source with the `local` profile (the default). It already points at
+   `localhost:8082` and `localhost:11434`.
 
-Required infrastructure/configuration:
+   Linux or macOS:
 
-```text
-EMBEDDING_SERVICE_BASE_URL=https://embedding.internal.example.com
-LLM_PROVIDER=ollama
-LLM_BASE_URL=https://ollama-prod.internal.example.com
-LLM_MODEL=llama3.1
-SECURITY_JWT_ENABLED=true
-```
+   ```bash
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+   ```
 
-When you move to AWS Bedrock, Azure OpenAI, OpenAI, or another cloud LLM, keep the same service boundary and add a new `LlmClient` implementation behind the existing interface. The public query API does not need to change.
+   Windows PowerShell:
 
-Production notes:
+   ```powershell
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+   ```
 
-- Use internal networking between query, embedding, and LLM services.
-- Enable JWT validation for shared environments.
-- Do not log raw user questions with sensitive data unless your logging policy allows it.
-- Keep answer prompts grounded in retrieved chunks only.
-- Monitor LLM latency, retrieval latency, stream failures, and no-context responses.
+   To run the service in Docker too, instead of from source:
+   `docker compose --profile app up -d --build`.
+
+3. Check it is up: `curl http://localhost:8083/actuator/health`.
+
+4. Follow [Test it](#test-it). You should see the stub answer and the stub source.
+
+5. Stop everything: `docker compose down`.
+
+To change what the stand-ins return, edit the JSON files in `stubs/*/mappings` and run
+`docker compose restart`.
+
+### Using a real model or a real embedding service
+
+| To use | Do this |
+| --- | --- |
+| A real model | `docker compose stop llm-stub`, then `docker compose --profile ollama up -d ollama ollama-pull` (pulls `llama3.1` once; set `LLM_MODEL` for another model) |
+| A real embedding service | `docker compose stop embedding-stub`, then run `rag-embedding-service` on port 8082 (its own README shows how) |
 
 ## Configuration
 
-| Environment variable | Default | Purpose |
+Settings live in `src/main/resources/application.yml`, with profile overrides in
+`application-local.yml` and `application-prod.yml`. Every setting can be overridden with an
+environment variable. Copy `.env.example` to `.env` for your own values and load it into your
+shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
+
+| Variable | Default (`local` profile) | Purpose |
 | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | `local` | Runtime profile. |
-| `SERVER_PORT` | `8080` | HTTP port inside the container. |
-| `EMBEDDING_SERVICE_BASE_URL` | `http://localhost:8082` | Base URL for `rag-embedding-service`. |
-| `QUERY_DEFAULT_TOP_K` | `5` | Default number of vector matches. |
-| `QUERY_MAX_QUESTION_LENGTH` | `2000` | Max accepted question length. |
-| `QUERY_INCLUDE_SOURCES_BY_DEFAULT` | `true` | Sends source chunks after answer tokens. |
-| `LLM_PROVIDER` | `ollama` | LLM provider selector. |
-| `LLM_BASE_URL` | `http://localhost:11434` | Ollama-compatible API base URL. |
-| `LLM_MODEL` | `llama3.1` | Chat model used to answer. |
-| `LLM_TEMPERATURE` | `0.2` | Answer generation temperature. |
-| `LLM_MAX_CONTEXT_CHARACTERS` | `12000` | Max retrieved context inserted into prompt. |
-| `SECURITY_JWT_ENABLED` | `false` | Enables JWT auth in higher environments. |
+| `SPRING_PROFILES_ACTIVE` | `local` | `local` for your machine, `prod` for shared environments |
+| `SERVER_PORT` | `8083` | HTTP port (the container uses 8080 inside) |
+| `EMBEDDING_SERVICE_BASE_URL` | `http://localhost:8082` | Embedding service address |
+| `EMBEDDING_SERVICE_REQUEST_TIMEOUT` | `PT30S` | Search timeout |
+| `QUERY_DEFAULT_TOP_K` | `5` | Chunks retrieved when the request gives no `topK` |
+| `QUERY_MAX_QUESTION_LENGTH` | `2000` | Longest accepted question |
+| `QUERY_INCLUDE_SOURCES_BY_DEFAULT` | `true` | Send the source chunks after the answer |
+| `LLM_PROVIDER` | `ollama` | LLM provider |
+| `LLM_BASE_URL` | `http://localhost:11434` | Ollama address |
+| `LLM_MODEL` | `llama3.1` | Chat model |
+| `LLM_REQUEST_TIMEOUT` | `PT2M` | Longest time to wait for the model |
+| `LLM_TEMPERATURE` | `0.2` | Lower is more literal |
+| `LLM_MAX_CONTEXT_CHARACTERS` | `12000` | Most chunk text put into one prompt |
+| `SECURITY_JWT_ENABLED` | `false` | Require a JWT on the API |
+
+## Test it
+
+With the service running as in Option 1 or 2:
+
+```bash
+curl -N -X POST http://localhost:8083/api/v1/query/stream \
+  -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
+  -d '{"question":"When does the office open?","topK":3}'
+```
+
+PowerShell (`curl.exe`, not the `curl` alias):
+
+```powershell
+curl.exe -N -X POST http://localhost:8083/api/v1/query/stream -H "Content-Type: application/json" -d '{\"question\":\"When does the office open?\",\"topK\":3}'
+```
+
+You get `token` events with the answer, a `sources` event with the chunks used, then `done`.
+
+## Build, test and format
+
+```bash
+./mvnw verify            # compile, unit tests and the format check
+./mvnw spotless:apply    # fix formatting (google-java-format, AOSP style)
+```
 
 ## API
 
-### Stream Answer
+### Stream an answer
 
 ```http
 POST /api/v1/query/stream
@@ -108,41 +151,66 @@ Content-Type: application/json
 Accept: text/event-stream
 ```
 
-Request:
-
 ```json
 {
   "question": "What are the refund rules?",
+  "mode": "ALL_DOCUMENTS",
   "topK": 5,
   "documentIds": ["bde09e5d-608d-43ad-9048-6dce424fcad0"],
-  "includeSources": true
+  "includeSources": true,
+  "history": [
+    {"role": "user", "content": "Hi"},
+    {"role": "assistant", "content": "Hello! Ask me about your documents."}
+  ]
 }
 ```
 
-Streaming events:
+| Field | Rules |
+| --- | --- |
+| `question` | Required, up to 2000 characters |
+| `mode` | Optional. `GENERAL` answers without searching the documents; any other value searches them |
+| `topK` | Optional, 1 to 50 |
+| `documentIds` | Optional. Limits the search to these documents |
+| `includeSources` | Optional. Defaults to `QUERY_INCLUDE_SOURCES_BY_DEFAULT` |
+| `history` | Optional, up to 12 earlier turns, each with `role` `user` or `assistant` |
+
+Stream:
 
 ```text
-event: token
-data: {"type":"token","content":"Refunds","sources":null}
+event:token
+data:{"type":"token","content":"Refunds","sources":null}
 
-event: sources
-data: {"type":"sources","content":null,"sources":[...]}
+event:sources
+data:{"type":"sources","content":null,"sources":[{"documentId":"…","chunkId":"…","content":"…","score":0.92}]}
 
-event: done
-data: {"type":"done","content":null,"sources":null}
+event:done
+data:{"type":"done","content":null,"sources":null}
 ```
 
-## Build And Test
+Health and metrics: `/actuator/health`, `/actuator/prometheus`, `/actuator/metrics`.
 
-```powershell
-.\mvnw.cmd spotless:apply
-.\mvnw.cmd spotless:check
-.\mvnw.cmd test
-```
+## Troubleshooting
 
-## Docker
+| What you see | What to check |
+| --- | --- |
+| `Connection refused` to `localhost:8082` | The embedding service (or `embedding-stub`) is not running |
+| `Connection refused` to `localhost:11434` | Ollama (or `llm-stub`) is not running |
+| `model "llama3.1" not found` | Pull it: `docker compose exec ollama ollama pull llama3.1`, or `ollama pull llama3.1` on your machine |
+| The answer says no relevant context was found | No documents are indexed yet, or `documentIds` names a document that is not `INDEXED` |
+| The first answer takes a long time | Ollama loads the model on the first request. Later answers are faster |
+| `400 Bad Request` | The body breaks one of the rules in the table above. The response says which field |
+| `port is already allocated` from `docker compose up` | Another stack (the parent's, or another service's) uses 8082 or 11434. Stop it with `docker compose down` in that folder |
 
-```powershell
-docker build -t rag-query-service:latest .
-docker run --rm -p 8083:8080 rag-query-service:latest
-```
+## Higher environments
+
+Run with `SPRING_PROFILES_ACTIVE=prod`. That profile has no local defaults, so set
+`EMBEDDING_SERVICE_BASE_URL`, `LLM_BASE_URL` and `LLM_MODEL`. JWT validation should be on
+(`SECURITY_JWT_ENABLED=true`, with `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` set to
+your identity provider).
+
+- Keep the query, embedding and LLM traffic on internal addresses.
+- Don't log raw questions if they can hold sensitive data.
+- Watch retrieval latency, model latency, stream failures and answers with no context.
+
+To move to another LLM (for example Amazon Bedrock), add a new `LlmClient` implementation behind
+the existing interface. The public API does not change.

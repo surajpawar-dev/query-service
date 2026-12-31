@@ -1,0 +1,11 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/chat"
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/x-ndjson" },
+    "body": "{\"message\":{\"role\":\"assistant\",\"content\":\"This is a stub answer. \"},\"done\":false}\n{\"message\":{\"role\":\"assistant\",\"content\":\"The office opens at 9 AM.\"},\"done\":false}\n{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true}\n"
+  }
+}

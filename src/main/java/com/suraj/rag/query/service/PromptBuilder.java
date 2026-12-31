@@ -5,12 +5,11 @@ import com.suraj.rag.query.dto.QueryHistoryMessage;
 import com.suraj.rag.query.dto.QueryRequest;
 import com.suraj.rag.query.dto.SourceChunk;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PromptBuilder {
-
-    private static final String PAGE_NUMBER = "pageNumber";
 
     private final LlmProperties properties;
 
@@ -18,30 +17,17 @@ public class PromptBuilder {
         this.properties = properties;
     }
 
-    public String build(QueryRequest request, List<SourceChunk> sources) {
+    public String build(QueryRequest request, List<SourceChunk> numberedSources) {
         String history = formatHistory(request.history());
         StringBuilder context = new StringBuilder();
         int remainingCharacters = properties.maxContextCharacters();
 
-        for (int i = 0; i < sources.size() && remainingCharacters > 0; i++) {
-            SourceChunk source = sources.get(i);
-            String block =
-                    """
-                    [Source %d]
-                    documentId: %s
-                    chunkId: %s
-                    chunkOrder: %s
-                    %scontent:
-                    %s
-
-                    """
-                            .formatted(
-                                    i + 1,
-                                    source.documentId(),
-                                    source.chunkId(),
-                                    source.chunkOrder(),
-                                    pageLine(source),
-                                    source.content());
+        for (Map.Entry<Integer, List<SourceChunk>> group :
+                Citations.byCitation(numberedSources).entrySet()) {
+            if (remainingCharacters <= 0) {
+                break;
+            }
+            String block = citationBlock(group.getKey(), group.getValue());
             String boundedBlock =
                     block.length() <= remainingCharacters
                             ? block
@@ -57,11 +43,11 @@ public class PromptBuilder {
                 - Answer only from the context.
                 - If the context is not enough, say you do not have enough information.
                 - Keep the answer direct and useful.
-                - Mention source numbers, and their pages when given, when they support the answer.
+                - After each statement, put the number of the source it comes from in square \
+                brackets, such as [1] or [1][3]. Use only the numbers given in the context.
 
                 Context:
                 %s
-
                 Conversation history:
                 %s
 
@@ -71,9 +57,23 @@ public class PromptBuilder {
                 .formatted(context, history, request.question());
     }
 
-    private static String pageLine(SourceChunk source) {
-        Object page = source.metadata() == null ? null : source.metadata().get(PAGE_NUMBER);
-        return page == null ? "" : "page: " + page + "\n";
+    private static String citationBlock(int citation, List<SourceChunk> passages) {
+        SourceChunk first = passages.get(0);
+        Object page = Citations.pageOf(first);
+        StringBuilder block =
+                new StringBuilder()
+                        .append('[')
+                        .append(citation)
+                        .append("] ")
+                        .append(Citations.fileNameOf(first));
+        if (page != null) {
+            block.append(", page ").append(page);
+        }
+        block.append('\n');
+        for (SourceChunk passage : passages) {
+            block.append(passage.content()).append('\n');
+        }
+        return block.append('\n').toString();
     }
 
     private String formatHistory(List<QueryHistoryMessage> history) {

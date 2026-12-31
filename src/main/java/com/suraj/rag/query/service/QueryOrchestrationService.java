@@ -72,10 +72,11 @@ public class QueryOrchestrationService {
                 .searchQuery(request.question(), request.history())
                 .flatMap(searchQuery -> search(request, searchQuery, topK))
                 .flatMapMany(
-                        sources -> {
-                            if (sources.isEmpty()) {
+                        found -> {
+                            if (found.isEmpty()) {
                                 return Flux.error(new QueryException(ErrorCode.NO_CONTEXT_FOUND));
                             }
+                            List<SourceChunk> sources = Citations.number(found);
                             String prompt = promptBuilder.build(request, sources);
                             Flux<QueryStreamEvent> answerEvents =
                                     llmClient

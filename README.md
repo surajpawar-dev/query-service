@@ -5,6 +5,10 @@ Spring Boot service that answers a user's question from their documents. It asks
 to an Ollama chat model, and streams the answer back to the caller as Server-Sent Events,
 followed by the source chunks for citations.
 
+Each source carries a `citation` number in its metadata. Passages from the same page of the same
+file share one number, and the prompt asks the model to cite them inline as `[1]`, `[2]`, so the
+chat can turn each mark into a link to that page.
+
 It does not upload files, parse PDFs, create embeddings or write vectors. Those steps belong to
 the other services of the Document RAG Platform.
 

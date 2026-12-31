@@ -132,7 +132,7 @@ class QueryOrchestrationServiceTest {
 
         StepVerifier.create(stream)
                 .expectNext(QueryStreamEvent.token("Refunds are allowed."))
-                .expectNext(QueryStreamEvent.sources(List.of(source)))
+                .expectNext(QueryStreamEvent.sources(Citations.number(List.of(source))))
                 .expectNext(QueryStreamEvent.done())
                 .verifyComplete();
         ArgumentCaptor<EmbeddingSearchRequest> requestCaptor =
@@ -181,7 +181,11 @@ class QueryOrchestrationServiceTest {
                 .expectNext(QueryStreamEvent.token("Chunk 11."))
                 .expectNext(
                         QueryStreamEvent.sources(
-                                List.of(candidates.get(11), candidates.get(4), candidates.get(0))))
+                                Citations.number(
+                                        List.of(
+                                                candidates.get(11),
+                                                candidates.get(4),
+                                                candidates.get(0)))))
                 .expectNext(QueryStreamEvent.done())
                 .verifyComplete();
         ArgumentCaptor<EmbeddingSearchRequest> requestCaptor =

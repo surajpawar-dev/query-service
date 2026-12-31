@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class PromptBuilder {
 
+    private static final String PAGE_NUMBER = "pageNumber";
+
     private final LlmProperties properties;
 
     public PromptBuilder(LlmProperties properties) {
@@ -29,7 +31,7 @@ public class PromptBuilder {
                     documentId: %s
                     chunkId: %s
                     chunkOrder: %s
-                    content:
+                    %scontent:
                     %s
 
                     """
@@ -38,6 +40,7 @@ public class PromptBuilder {
                                     source.documentId(),
                                     source.chunkId(),
                                     source.chunkOrder(),
+                                    pageLine(source),
                                     source.content());
             String boundedBlock =
                     block.length() <= remainingCharacters
@@ -54,7 +57,7 @@ public class PromptBuilder {
                 - Answer only from the context.
                 - If the context is not enough, say you do not have enough information.
                 - Keep the answer direct and useful.
-                - Mention source numbers when they support the answer.
+                - Mention source numbers, and their pages when given, when they support the answer.
 
                 Context:
                 %s
@@ -66,6 +69,11 @@ public class PromptBuilder {
                 %s
                 """
                 .formatted(context, history, request.question());
+    }
+
+    private static String pageLine(SourceChunk source) {
+        Object page = source.metadata() == null ? null : source.metadata().get(PAGE_NUMBER);
+        return page == null ? "" : "page: " + page + "\n";
     }
 
     private String formatHistory(List<QueryHistoryMessage> history) {

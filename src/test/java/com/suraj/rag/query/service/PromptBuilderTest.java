@@ -47,13 +47,17 @@ class PromptBuilderTest {
                                         1,
                                         "Refunds are allowed within 30 days.",
                                         0.92,
-                                        Map.of("page", 3))));
+                                        Map.of("pageNumber", 3)),
+                                new SourceChunk(
+                                        documentId, chunkId, 2, "No page here.", 0.5, null)));
 
         assertThat(prompt)
                 .contains("What is the refund rule?")
                 .contains("We were discussing the policy PDF.")
                 .contains("Refunds are allowed within 30 days.")
                 .contains(documentId.toString())
-                .contains(chunkId.toString());
+                .contains(chunkId.toString())
+                .contains("page: 3\ncontent:")
+                .containsOnlyOnce("page: ");
     }
 }

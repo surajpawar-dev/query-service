@@ -3,6 +3,7 @@ package com.suraj.rag.query;
 import com.suraj.rag.query.config.EmbeddingServiceProperties;
 import com.suraj.rag.query.config.LlmProperties;
 import com.suraj.rag.query.config.QueryProperties;
+import com.suraj.rag.query.config.RetrievalProperties;
 import com.suraj.rag.query.config.SecurityProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -13,6 +14,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
     EmbeddingServiceProperties.class,
     LlmProperties.class,
     QueryProperties.class,
+    RetrievalProperties.class,
     SecurityProperties.class
 })
 public class RagQueryServiceApplication {

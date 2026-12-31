@@ -19,6 +19,17 @@ app:
     base-url: ${EMBEDDING_SERVICE_BASE_URL:http://localhost:8082}
     default-top-k: ${QUERY_DEFAULT_TOP_K:5}
     request-timeout: ${EMBEDDING_SERVICE_REQUEST_TIMEOUT:PT30S}
+  retrieval:
+    # hybrid = keyword + vector search; vector = vector only
+    search-mode: ${QUERY_SEARCH_MODE:hybrid}
+    reranker:
+      # none = keep the search order; tei = cross-encoder behind a TEI /rerank endpoint
+      provider: ${RERANKER_PROVIDER:none}
+      base-url: ${RERANKER_BASE_URL:http://localhost:8090}
+      candidate-multiplier: ${RERANKER_CANDIDATE_MULTIPLIER:4}
+      max-candidates: ${RERANKER_MAX_CANDIDATES:40}
+      request-timeout: ${RERANKER_REQUEST_TIMEOUT:PT10S}
+      fail-open: ${RERANKER_FAIL_OPEN:true}
   llm:
     provider: ${LLM_PROVIDER:ollama}
     base-url: ${LLM_BASE_URL:http://localhost:11434}

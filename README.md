@@ -12,7 +12,8 @@ the other services of the Document RAG Platform.
 
 ```text
 rag-ui / client ──► POST /api/v1/query/stream ──► rag-query-service
-                                                      │  POST /api/v1/embeddings/search  (rag-embedding-service)
+                                                      │  POST /api/v1/embeddings/search  (rag-embedding-service, hybrid search)
+                                                      │  POST /rerank                    (optional cross-encoder reranker)
                                                       │  POST /api/chat                  (Ollama, streamed)
                                                       └─► SSE: token … token, sources, done
 ```
@@ -40,6 +41,7 @@ shared environment, an identity provider.
 | Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `rag-embedding-service` on port 8082 | `rag-embedding-service` on an internal address |
 | Chat model | `llama3.1` on Ollama | `llm-stub` from this folder's compose, or Ollama with `ollama pull llama3.1` | An Ollama server reachable from the service, with the model pulled. Use enough CPU or a GPU for your traffic |
 | JWT issuer | none | Off (`SECURITY_JWT_ENABLED=false`) | Your identity provider (Cognito, Keycloak, Auth0 …) |
+| Reranker (optional) | off (`RERANKER_PROVIDER=none`) | Not needed. To try it, `docker compose --profile reranker up -d` in the parent folder | A Text Embeddings Inference server running a reranker model such as `BAAI/bge-reranker-base`, on an internal address. Plan on a GPU, or about 2 CPU cores, for steady traffic |
 
 ### Environment variables you must set
 
@@ -52,6 +54,7 @@ shared environment, an identity provider.
 | `LLM_MODEL` | optional (`llama3.1`) | **required** | Chat model. It must already be pulled on that Ollama server |
 | `SECURITY_JWT_ENABLED` | optional (`false`) | optional (`true` in `prod`) | Require a JWT on the API |
 | `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` | not needed | **required** while JWT is on | Your identity provider's issuer URL |
+| `RERANKER_BASE_URL` | not needed | **required** when `RERANKER_PROVIDER=tei` | Reranker address |
 
 Everything else in [Configuration](#configuration) has a working default.
 
@@ -133,6 +136,13 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `QUERY_DEFAULT_TOP_K` | `5` | Chunks retrieved when the request gives no `topK` |
 | `QUERY_MAX_QUESTION_LENGTH` | `2000` | Longest accepted question |
 | `QUERY_INCLUDE_SOURCES_BY_DEFAULT` | `true` | Send the source chunks after the answer |
+| `QUERY_SEARCH_MODE` | `hybrid` | `hybrid` (keyword + vector) or `vector`. Sent to the embedding service with every search |
+| `RERANKER_PROVIDER` | `none` | `none` keeps the search order; `tei` reorders the chunks with a cross-encoder |
+| `RERANKER_BASE_URL` | `http://localhost:8090` | Text Embeddings Inference address, for `tei` |
+| `RERANKER_CANDIDATE_MULTIPLIER` | `4` | With a reranker, fetch `topK` × this many chunks and keep the best `topK` |
+| `RERANKER_MAX_CANDIDATES` | `40` | Upper limit on chunks sent to the reranker |
+| `RERANKER_REQUEST_TIMEOUT` | `PT10S` | How long to wait for the reranker |
+| `RERANKER_FAIL_OPEN` | `true` | If the reranker fails, answer with the search order instead of failing the question |
 | `LLM_PROVIDER` | `ollama` | LLM provider |
 | `LLM_BASE_URL` | `http://localhost:11434` | Ollama address |
 | `LLM_MODEL` | `llama3.1` | Chat model |
@@ -140,6 +150,29 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `LLM_TEMPERATURE` | `0.2` | Lower is more literal |
 | `LLM_MAX_CONTEXT_CHARACTERS` | `12000` | Most chunk text put into one prompt |
 | `SECURITY_JWT_ENABLED` | `false` | Require a JWT on the API |
+
+## Retrieval: hybrid search and reranking
+
+1. The service asks the embedding service for chunks in `hybrid` mode: a keyword search on the
+   question's words plus a vector search on the question and recent history, merged by rank.
+   Exact codes, names and numbers are found even when the embedding misses them.
+2. With `RERANKER_PROVIDER=tei`, it fetches more chunks than it needs (`topK` × 4, at most 40)
+   and sends them with the question to a cross-encoder. The reranker reads the question and each
+   chunk together and scores how well the chunk answers it. The best `topK` go into the prompt.
+   Each source then shows the reranker's `score`, with the search score kept in
+   `metadata.retrievalScore`.
+
+To switch either off, set `QUERY_SEARCH_MODE=vector` or `RERANKER_PROVIDER=none`.
+
+To try the reranker locally:
+
+```bash
+# from the parent folder: starts Text Embeddings Inference with BAAI/bge-reranker-base on port 8090
+docker compose --profile reranker up -d reranker
+RERANKER_PROVIDER=tei ./mvnw spring-boot:run
+```
+
+The first start downloads the model (about 1 GB).
 
 ## Test it
 
@@ -224,6 +257,8 @@ Health and metrics: `/actuator/health`, `/actuator/prometheus`, `/actuator/metri
 | The answer says no relevant context was found | No documents are indexed yet, or `documentIds` names a document that is not `INDEXED` |
 | The first answer takes a long time | Ollama loads the model on the first request. Later answers are faster |
 | `400 Bad Request` | The body breaks one of the rules in the table above. The response says which field |
+| Log says `Reranker failed, keeping the search order` | The reranker is not running or is slow. Check `RERANKER_BASE_URL`, raise `RERANKER_REQUEST_TIMEOUT`, or set `RERANKER_PROVIDER=none` |
+| `502` with `RERANK_FAILED` | Same as above, with `RERANKER_FAIL_OPEN=false` |
 | `port is already allocated` from `docker compose up` | Another stack (the parent's, or another service's) uses 8082 or 11434. Stop it with `docker compose down` in that folder |
 
 ## Higher environments
@@ -236,6 +271,8 @@ your identity provider).
 - Keep the query, embedding and LLM traffic on internal addresses.
 - Don't log raw questions if they can hold sensitive data.
 - Watch retrieval latency, model latency, stream failures and answers with no context.
+- With a reranker, run it next to the service (a GPU helps) and watch its latency; keep
+  `RERANKER_FAIL_OPEN=true` so a slow reranker does not stop answers.
 
 To move to another LLM (for example Amazon Bedrock), add a new `LlmClient` implementation behind
 the existing interface. The public API does not change.

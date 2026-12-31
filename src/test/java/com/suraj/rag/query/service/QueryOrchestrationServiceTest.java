@@ -1,15 +1,20 @@
 package com.suraj.rag.query.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.suraj.rag.query.client.embedding.EmbeddingSearchClient;
 import com.suraj.rag.query.client.llm.LlmClient;
+import com.suraj.rag.query.client.rerank.NoOpReranker;
+import com.suraj.rag.query.client.rerank.Reranker;
 import com.suraj.rag.query.config.EmbeddingServiceProperties;
 import com.suraj.rag.query.config.LlmProperties;
 import com.suraj.rag.query.config.QueryProperties;
+import com.suraj.rag.query.config.RetrievalProperties;
 import com.suraj.rag.query.dto.EmbeddingSearchRequest;
 import com.suraj.rag.query.dto.EmbeddingSearchResponse;
 import com.suraj.rag.query.dto.QueryHistoryMessage;
@@ -33,12 +38,13 @@ class QueryOrchestrationServiceTest {
     private EmbeddingSearchClient embeddingSearchClient;
     private LlmClient llmClient;
     private QueryOrchestrationService service;
+    private PromptBuilder promptBuilder;
 
     @BeforeEach
     void setUp() {
         embeddingSearchClient = org.mockito.Mockito.mock(EmbeddingSearchClient.class);
         llmClient = org.mockito.Mockito.mock(LlmClient.class);
-        PromptBuilder promptBuilder =
+        promptBuilder =
                 new PromptBuilder(
                         new LlmProperties(
                                 "ollama",
@@ -47,14 +53,27 @@ class QueryOrchestrationServiceTest {
                                 Duration.ofSeconds(30),
                                 0.2,
                                 5000));
-        service =
-                new QueryOrchestrationService(
-                        embeddingSearchClient,
-                        llmClient,
-                        promptBuilder,
-                        new EmbeddingServiceProperties(
-                                "http://localhost:8082", 5, Duration.ofSeconds(30)),
-                        new QueryProperties(2000, true));
+        service = service(RetrievalProperties.RerankerProvider.NONE, new NoOpReranker());
+    }
+
+    private QueryOrchestrationService service(
+            RetrievalProperties.RerankerProvider provider, Reranker reranker) {
+        return new QueryOrchestrationService(
+                embeddingSearchClient,
+                llmClient,
+                promptBuilder,
+                new EmbeddingServiceProperties("http://localhost:8082", 5, Duration.ofSeconds(30)),
+                new QueryProperties(2000, true),
+                new RetrievalProperties(
+                        "hybrid",
+                        new RetrievalProperties.Reranker(
+                                provider,
+                                "http://localhost:8090",
+                                4,
+                                40,
+                                Duration.ofSeconds(5),
+                                true)),
+                reranker);
     }
 
     @Test
@@ -89,7 +108,7 @@ class QueryOrchestrationServiceTest {
                         0.9,
                         Map.of());
         when(embeddingSearchClient.search(any()))
-                .thenReturn(Mono.just(new EmbeddingSearchResponse(List.of(source))));
+                .thenReturn(Mono.just(new EmbeddingSearchResponse(List.of(source), "HYBRID")));
         when(llmClient.streamGroundedAnswer(any())).thenReturn(Flux.just("Refunds are allowed."));
 
         Flux<QueryStreamEvent> stream =
@@ -112,8 +131,55 @@ class QueryOrchestrationServiceTest {
         ArgumentCaptor<EmbeddingSearchRequest> requestCaptor =
                 ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
         verify(embeddingSearchClient).search(requestCaptor.capture());
-        org.assertj.core.api.Assertions.assertThat(requestCaptor.getValue().documentIds())
-                .containsExactly(documentId);
+        EmbeddingSearchRequest sent = requestCaptor.getValue();
+        assertThat(sent.documentIds()).containsExactly(documentId);
+        assertThat(sent.topK()).isEqualTo(8);
+        assertThat(sent.mode()).isEqualTo("hybrid");
+        assertThat(sent.keywordQuery()).isEqualTo("What is the refund rule?");
+        assertThat(sent.query()).contains("We were discussing store policy.");
         verify(llmClient).streamGroundedAnswer(any());
+    }
+
+    @Test
+    void rerankerGetsExtraCandidatesAndKeepsTopK() {
+        List<SourceChunk> candidates =
+                java.util.stream.IntStream.range(0, 12)
+                        .mapToObj(
+                                i ->
+                                        new SourceChunk(
+                                                UUID.randomUUID(),
+                                                UUID.randomUUID(),
+                                                i,
+                                                "chunk " + i,
+                                                1.0 - i * 0.01,
+                                                Map.of()))
+                        .toList();
+        Reranker reranker = org.mockito.Mockito.mock(Reranker.class);
+        when(reranker.rerank(eq("Which chunk?"), eq(candidates), eq(3)))
+                .thenReturn(
+                        Mono.just(
+                                List.of(candidates.get(11), candidates.get(4), candidates.get(0))));
+        when(embeddingSearchClient.search(any()))
+                .thenReturn(Mono.just(new EmbeddingSearchResponse(candidates, "HYBRID")));
+        when(llmClient.streamGroundedAnswer(any())).thenReturn(Flux.just("Chunk 11."));
+        QueryOrchestrationService reranking =
+                service(RetrievalProperties.RerankerProvider.TEI, reranker);
+
+        Flux<QueryStreamEvent> stream =
+                reranking.stream(
+                        new QueryRequest(
+                                "Which chunk?", QueryMode.SPECIFIC, 3, null, true, List.of()));
+
+        StepVerifier.create(stream)
+                .expectNext(QueryStreamEvent.token("Chunk 11."))
+                .expectNext(
+                        QueryStreamEvent.sources(
+                                List.of(candidates.get(11), candidates.get(4), candidates.get(0))))
+                .expectNext(QueryStreamEvent.done())
+                .verifyComplete();
+        ArgumentCaptor<EmbeddingSearchRequest> requestCaptor =
+                ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
+        verify(embeddingSearchClient).search(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().topK()).isEqualTo(12);
     }
 }

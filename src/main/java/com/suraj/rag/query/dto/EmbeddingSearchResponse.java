@@ -2,4 +2,8 @@ package com.suraj.rag.query.dto;
 
 import java.util.List;
 
-public record EmbeddingSearchResponse(List<SourceChunk> matches) {}
+/**
+ * @param matches best chunks first
+ * @param mode the search mode the embedding service used; empty from older versions
+ */
+public record EmbeddingSearchResponse(List<SourceChunk> matches, String mode) {}

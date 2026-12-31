@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.suraj.rag.query.config.RetrievalProperties;
 import com.suraj.rag.query.dto.SourceChunk;
+import com.suraj.rag.query.support.TestResilience;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +68,7 @@ class TeiRerankerTest {
         TeiReranker reranker = reranker(false);
 
         StepVerifier.create(reranker.rerank("refund?", List.of(first, second), 1))
-                .expectErrorMessage("Reranking failed")
+                .expectErrorMessage("Ranking the search results failed")
                 .verify();
     }
 
@@ -83,7 +84,8 @@ class TeiRerankerTest {
                                 4,
                                 40,
                                 Duration.ofSeconds(2),
-                                failOpen)));
+                                failOpen)),
+                TestResilience.noRetries());
     }
 
     private static SourceChunk chunk(String content, double score) {

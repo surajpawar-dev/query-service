@@ -153,6 +153,21 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
 | `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
 | `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
+| `HTTP_CONNECT_TIMEOUT` | `PT5S` | How long to wait for a connection to another service |
+| `HTTP_RESPONSE_TIMEOUT` | `PT2M` | How long to wait for the first byte of an answer |
+| `HTTP_MAX_CONNECTIONS` | `200` | Connections kept open to the other services |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Browser origins allowed to call the API directly. The UI normally calls through its proxy |
+| `PLATFORM_LOGGING_SLOW_THRESHOLD` | `PT1S` | Calls slower than this are logged as slow |
+| `SHUTDOWN_TIMEOUT` | `20s` | Time given to running answers before the service stops |
+
+### Retries and circuit breakers
+
+Calls to the embedding service, the reranker and the model are retried on connection failures,
+timeouts and 5xx answers, with exponential backoff (`resilience4j.retry` in `application.yml`).
+The model is retried only when it fails before the first token, so an answer is never streamed
+twice. When half of the last 50 calls to a service fail, its circuit breaker opens for 30 seconds
+and questions get `503 DEPENDENCY_UNAVAILABLE` at once instead of waiting. Breaker state shows on
+`/actuator/health`.
 
 ## Login
 
@@ -270,7 +285,37 @@ event:done
 data:{"type":"done","content":null,"sources":null}
 ```
 
-Health and metrics: `/actuator/health`, `/actuator/prometheus`, `/actuator/metrics`.
+Health and metrics: `/actuator/health`, `/actuator/info`, `/actuator/prometheus`. API docs:
+`/swagger-ui.html`.
+
+### Errors
+
+Every error is an RFC 7807 problem (`application/problem+json`) with a stable `code`:
+
+```json
+{
+  "type": "urn:rag:problem:no-context-found",
+  "title": "No relevant context was found for the question",
+  "status": 404,
+  "detail": "No relevant context was found for the question",
+  "instance": "/api/v1/query/stream",
+  "code": "NO_CONTEXT_FOUND",
+  "correlationId": "4f1c…",
+  "timestamp": "2026-12-31T10:00:00Z"
+}
+```
+
+| Code | Status | When |
+| --- | --- | --- |
+| `VALIDATION_FAILED` | 400 | The body breaks a rule above; `errors` lists the fields |
+| `QUESTION_TOO_LONG` | 400 | The question is longer than `QUERY_MAX_QUESTION_LENGTH` |
+| `UNAUTHORIZED` | 401 | Login is on and the token is missing or invalid |
+| `NO_CONTEXT_FOUND` | 404 | Nothing in the documents matched |
+| `EMBEDDING_SEARCH_FAILED`, `RERANK_FAILED`, `LLM_STREAM_FAILED` | 502 | That service kept failing after retries |
+| `DEPENDENCY_UNAVAILABLE` | 503 | A circuit breaker is open |
+
+Send `X-Correlation-Id` to follow one question through the logs of every service; the service
+makes one up when it is missing and returns it in the response.
 
 ## Troubleshooting
 
@@ -284,6 +329,7 @@ Health and metrics: `/actuator/health`, `/actuator/prometheus`, `/actuator/metri
 | `400 Bad Request` | The body breaks one of the rules in the table above. The response says which field |
 | Log says `Reranker failed, keeping the search order` | The reranker is not running or is slow. Check `RERANKER_BASE_URL`, raise `RERANKER_REQUEST_TIMEOUT`, or set `RERANKER_PROVIDER=none` |
 | `502` with `RERANK_FAILED` | Same as above, with `RERANKER_FAIL_OPEN=false` |
+| `503` with `DEPENDENCY_UNAVAILABLE` | A service failed often enough to open its circuit breaker. Fix that service; questions go through again within 30 seconds |
 | `port is already allocated` from `docker compose up` | Another stack (the parent's, or another service's) uses 8082 or 11434. Stop it with `docker compose down` in that folder |
 | `401` on every call | Login is on and the token is missing, expired (15 minutes by default) or from another issuer. Sign in again, and check that `SECURITY_JWT_ISSUER_URI` and `SECURITY_JWT_AUDIENCE` match `AUTH_ISSUER` and `AUTH_AUDIENCE` on the auth service |
 

@@ -2,7 +2,6 @@ package com.suraj.rag.query.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -155,7 +154,7 @@ class QueryOrchestrationServiceTest {
                                                 Map.of()))
                         .toList();
         Reranker reranker = org.mockito.Mockito.mock(Reranker.class);
-        when(reranker.rerank(eq("Which chunk?"), eq(candidates), eq(3)))
+        when(reranker.rerank("Which chunk?", candidates, 3))
                 .thenReturn(
                         Mono.just(
                                 List.of(candidates.get(11), candidates.get(4), candidates.get(0))));

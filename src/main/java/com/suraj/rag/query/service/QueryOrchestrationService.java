@@ -14,12 +14,16 @@ import com.suraj.rag.query.exception.ErrorCode;
 import com.suraj.rag.query.exception.QueryException;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 @Service
 public class QueryOrchestrationService {
+
+    private static final String QUESTION_TOO_LONG = "The question can have at most %d characters";
+    private static final String USER_ROLE = "user";
+    private static final String ROLE_SEPARATOR = ": ";
+    private static final String LINE_BREAK = "\n";
 
     private final EmbeddingSearchClient embeddingSearchClient;
     private final LlmClient llmClient;
@@ -79,11 +83,7 @@ public class QueryOrchestrationService {
                 .flatMapMany(
                         sources -> {
                             if (sources.isEmpty()) {
-                                return Flux.error(
-                                        new QueryException(
-                                                ErrorCode.NO_CONTEXT_FOUND,
-                                                HttpStatus.NOT_FOUND,
-                                                "No relevant context found for the question"));
+                                return Flux.error(new QueryException(ErrorCode.NO_CONTEXT_FOUND));
                             }
                             String prompt = promptBuilder.build(request, sources);
                             Flux<QueryStreamEvent> answerEvents =
@@ -114,9 +114,8 @@ public class QueryOrchestrationService {
         if (request.question() != null
                 && request.question().length() > queryProperties.maxQuestionLength()) {
             throw new QueryException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "Question exceeds maximum configured length");
+                    ErrorCode.QUESTION_TOO_LONG,
+                    QUESTION_TOO_LONG.formatted(queryProperties.maxQuestionLength()));
         }
     }
 
@@ -130,10 +129,10 @@ public class QueryOrchestrationService {
                 .forEach(
                         message ->
                                 query.append(message.role())
-                                        .append(": ")
+                                        .append(ROLE_SEPARATOR)
                                         .append(message.content())
-                                        .append("\n"));
-        query.append("user: ").append(request.question());
+                                        .append(LINE_BREAK));
+        query.append(USER_ROLE).append(ROLE_SEPARATOR).append(request.question());
         return query.toString();
     }
 }

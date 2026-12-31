@@ -49,10 +49,11 @@ class PromptBuilderTest {
                                         0.92,
                                         Map.of("page", 3))));
 
-        assertThat(prompt).contains("What is the refund rule?");
-        assertThat(prompt).contains("We were discussing the policy PDF.");
-        assertThat(prompt).contains("Refunds are allowed within 30 days.");
-        assertThat(prompt).contains(documentId.toString());
-        assertThat(prompt).contains(chunkId.toString());
+        assertThat(prompt)
+                .contains("What is the refund rule?")
+                .contains("We were discussing the policy PDF.")
+                .contains("Refunds are allowed within 30 days.")
+                .contains(documentId.toString())
+                .contains(chunkId.toString());
     }
 }

@@ -1,13 +1,15 @@
 package com.suraj.rag.query.client.llm;
 
+import com.suraj.rag.query.common.ResilienceNames;
 import com.suraj.rag.query.config.LlmProperties;
 import com.suraj.rag.query.dto.QueryHistoryMessage;
 import com.suraj.rag.query.exception.ErrorCode;
 import com.suraj.rag.query.exception.QueryException;
+import com.suraj.rag.query.platform.error.ApplicationException;
+import com.suraj.rag.query.platform.resilience.ReactiveResilience;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -16,31 +18,40 @@ import reactor.core.publisher.Flux;
 @Component
 public class OllamaChatClient implements LlmClient {
 
-    private static final String CHAT_PATH = "/api/chat";
+    private static final String CHAT = "/api/chat";
+    private static final String ROLE_SYSTEM = "system";
+    private static final String ROLE_USER = "user";
+    private static final String ROLE_ASSISTANT = "assistant";
+    private static final String GROUNDED_INSTRUCTIONS =
+            "You answer using only the supplied context. If the context is insufficient, say that"
+                    + " clearly.";
+    private static final String GENERAL_INSTRUCTIONS =
+            "You are a helpful assistant. Use the conversation history when it is relevant. Keep"
+                    + " answers direct and useful.";
 
     private final WebClient webClient;
     private final LlmProperties properties;
     private final Duration requestTimeout;
+    private final ReactiveResilience resilience;
 
-    public OllamaChatClient(WebClient.Builder webClientBuilder, LlmProperties properties) {
-        this.webClient = webClientBuilder.baseUrl(properties.baseUrl()).build();
+    public OllamaChatClient(
+            WebClient.Builder webClientBuilder,
+            LlmProperties properties,
+            ReactiveResilience resilience) {
+        this.resilience = resilience;
+        this.webClient = webClientBuilder.clone().baseUrl(properties.baseUrl()).build();
         this.properties = properties;
         this.requestTimeout = properties.requestTimeout();
     }
 
     @Override
     public Flux<String> streamGroundedAnswer(String prompt) {
-        return streamAnswer(
-                "You answer using only the supplied context. If the context is insufficient, say that clearly.",
-                prompt);
+        return streamAnswer(GROUNDED_INSTRUCTIONS, prompt);
     }
 
     @Override
     public Flux<String> streamDirectAnswer(String question, List<QueryHistoryMessage> history) {
-        return streamAnswer(
-                "You are a helpful assistant. Use the conversation history when it is relevant. Keep answers direct and useful.",
-                history,
-                question);
+        return streamAnswer(GENERAL_INSTRUCTIONS, history, question);
     }
 
     private Flux<String> streamAnswer(String systemMessage, String userMessage) {
@@ -50,18 +61,18 @@ public class OllamaChatClient implements LlmClient {
     private Flux<String> streamAnswer(
             String systemMessage, List<QueryHistoryMessage> history, String userMessage) {
         List<OllamaMessage> messages = new ArrayList<>();
-        messages.add(new OllamaMessage("system", systemMessage));
+        messages.add(new OllamaMessage(ROLE_SYSTEM, systemMessage));
         if (history != null) {
             history.stream()
                     .filter(message -> message.content() != null && !message.content().isBlank())
                     .filter(
                             message ->
-                                    "user".equals(message.role())
-                                            || "assistant".equals(message.role()))
+                                    ROLE_USER.equals(message.role())
+                                            || ROLE_ASSISTANT.equals(message.role()))
                     .map(message -> new OllamaMessage(message.role(), message.content()))
                     .forEach(messages::add);
         }
-        messages.add(new OllamaMessage("user", userMessage));
+        messages.add(new OllamaMessage(ROLE_USER, userMessage));
 
         OllamaChatRequest request =
                 new OllamaChatRequest(
@@ -70,26 +81,26 @@ public class OllamaChatClient implements LlmClient {
                         true,
                         new OllamaOptions(properties.temperature()));
 
-        return webClient
-                .post()
-                .uri(CHAT_PATH)
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_NDJSON, MediaType.APPLICATION_JSON)
-                .bodyValue(request)
-                .retrieve()
-                .bodyToFlux(OllamaChatStreamResponse.class)
-                .timeout(requestTimeout)
+        Flux<OllamaChatStreamResponse> call =
+                webClient
+                        .post()
+                        .uri(CHAT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_NDJSON, MediaType.APPLICATION_JSON)
+                        .bodyValue(request)
+                        .retrieve()
+                        .bodyToFlux(OllamaChatStreamResponse.class)
+                        .timeout(requestTimeout);
+        return resilience
+                .flux(ResilienceNames.LLM, call)
                 .filter(
                         response ->
                                 response.message() != null && response.message().content() != null)
                 .map(response -> response.message().content())
                 .filter(token -> !token.isEmpty())
                 .onErrorMap(
-                        exception ->
-                                new QueryException(
-                                        ErrorCode.LLM_STREAM_FAILED,
-                                        HttpStatus.BAD_GATEWAY,
-                                        "LLM streaming failed"));
+                        exception -> !(exception instanceof ApplicationException),
+                        exception -> new QueryException(ErrorCode.LLM_STREAM_FAILED, exception));
     }
 
     private record OllamaChatRequest(

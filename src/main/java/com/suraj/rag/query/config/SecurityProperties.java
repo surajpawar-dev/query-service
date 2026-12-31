@@ -19,10 +19,20 @@ public record SecurityProperties(
         String jwkSetUri,
         @DefaultValue("rag-platform") String audience) {
 
+    private static final String WELL_KNOWN_JWKS = "/.well-known/jwks.json";
+
     public String resolvedJwkSetUri() {
         if (jwkSetUri != null && !jwkSetUri.isBlank()) {
             return jwkSetUri;
         }
-        return issuerUri.replaceAll("/+$", "") + "/.well-known/jwks.json";
+        return stripTrailingSlashes(issuerUri) + WELL_KNOWN_JWKS;
+    }
+
+    private static String stripTrailingSlashes(String uri) {
+        int end = uri.length();
+        while (end > 0 && uri.charAt(end - 1) == '/') {
+            end--;
+        }
+        return uri.substring(0, end);
     }
 }

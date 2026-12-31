@@ -1,23 +1,19 @@
 package com.suraj.rag.query.exception;
 
-import org.springframework.http.HttpStatus;
+import com.suraj.rag.query.platform.error.ApplicationException;
 
-public class QueryException extends RuntimeException {
+/** A query failure that goes back to the caller with its code. */
+public class QueryException extends ApplicationException {
 
-    private final ErrorCode errorCode;
-    private final HttpStatus httpStatus;
-
-    public QueryException(ErrorCode errorCode, HttpStatus httpStatus, String message) {
-        super(message);
-        this.errorCode = errorCode;
-        this.httpStatus = httpStatus;
+    public QueryException(ErrorCode errorCode) {
+        super(errorCode, errorCode.title());
     }
 
-    public ErrorCode errorCode() {
-        return errorCode;
+    public QueryException(ErrorCode errorCode, String detail) {
+        super(errorCode, detail);
     }
 
-    public HttpStatus httpStatus() {
-        return httpStatus;
+    public QueryException(ErrorCode errorCode, Throwable cause) {
+        super(errorCode, errorCode.title(), cause);
     }
 }

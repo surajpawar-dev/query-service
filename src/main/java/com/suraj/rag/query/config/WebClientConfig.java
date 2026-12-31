@@ -1,22 +1,59 @@
 package com.suraj.rag.query.config;
 
+import com.suraj.rag.query.platform.PlatformConstants;
 import io.netty.channel.ChannelOption;
-import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
 
+/** One connection pool for calls to other services; each client clones this builder. */
 @Configuration
 class WebClientConfig {
 
+    private static final String POOL_NAME = "rag-query-outbound";
+
+    @Bean(destroyMethod = "dispose")
+    ConnectionProvider outboundConnections(HttpClientProperties properties) {
+        return ConnectionProvider.builder(POOL_NAME)
+                .maxConnections(properties.maxConnections())
+                .build();
+    }
+
     @Bean
-    WebClient.Builder webClientBuilder() {
+    WebClient.Builder webClientBuilder(
+            HttpClientProperties properties, ConnectionProvider outboundConnections) {
         HttpClient httpClient =
-                HttpClient.create()
-                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000)
-                        .responseTimeout(Duration.ofSeconds(120));
-        return WebClient.builder().clientConnector(new ReactorClientHttpConnector(httpClient));
+                HttpClient.create(outboundConnections)
+                        .option(
+                                ChannelOption.CONNECT_TIMEOUT_MILLIS,
+                                Math.toIntExact(properties.connectTimeout().toMillis()))
+                        .responseTimeout(properties.responseTimeout());
+        return WebClient.builder()
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .filter(correlationIdForwarding());
+    }
+
+    /** Sends the request's correlation id on, so one question can be followed across services. */
+    static ExchangeFilterFunction correlationIdForwarding() {
+        return (request, next) ->
+                Mono.deferContextual(
+                        context -> {
+                            String id =
+                                    context.getOrDefault(
+                                            PlatformConstants.MDC_CORRELATION_ID, null);
+                            if (id == null) {
+                                return next.exchange(request);
+                            }
+                            return next.exchange(
+                                    ClientRequest.from(request)
+                                            .header(PlatformConstants.CORRELATION_ID_HEADER, id)
+                                            .build());
+                        });
     }
 }

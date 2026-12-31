@@ -34,6 +34,8 @@ class QueryStreamIT {
     private static final StubServer RERANKER = new StubServer();
     private static final StubServer OLLAMA = new StubServer();
     private static final UUID DOCUMENT = UUID.randomUUID();
+    private static final String CORRELATION_HEADER = "X-Correlation-Id";
+    private static final String CORRELATION_ID = "it-question-1";
     private static final ParameterizedTypeReference<ServerSentEvent<String>> EVENT =
             new ParameterizedTypeReference<>() {};
 
@@ -126,6 +128,8 @@ class QueryStreamIT {
         assertThat(search.get("documentIds").get(0).asText()).isEqualTo(DOCUMENT.toString());
         assertThat(search.get("topK").asInt()).isGreaterThan(1);
         assertThat(OLLAMA.calls().get(0).body()).contains("INV-3107");
+        assertThat(EMBEDDING.calls().get(0).header(CORRELATION_HEADER)).isEqualTo(CORRELATION_ID);
+        assertThat(OLLAMA.calls().get(0).header(CORRELATION_HEADER)).isEqualTo(CORRELATION_ID);
     }
 
     @Test
@@ -159,7 +163,7 @@ class QueryStreamIT {
                 .expectStatus()
                 .isNotFound()
                 .expectBody()
-                .jsonPath("$.error")
+                .jsonPath("$.code")
                 .isEqualTo("NO_CONTEXT_FOUND");
     }
 
@@ -192,6 +196,7 @@ class QueryStreamIT {
                 .uri("/api/v1/query/stream")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM)
+                .header(CORRELATION_HEADER, CORRELATION_ID)
                 .bodyValue(request)
                 .exchange()
                 .expectStatus()

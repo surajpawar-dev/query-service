@@ -6,12 +6,26 @@ spring:
   threads:
     virtual:
       enabled: true
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:ap-south-1}
+      # Only the config import reads S3; no S3 client bean is needed.
+      s3:
+        enabled: false
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:20s}
 
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
 
 app:
+  http:
+    connect-timeout: ${HTTP_CONNECT_TIMEOUT:PT5S}
+    # Time to the first byte; each client also limits the whole call.
+    response-timeout: ${HTTP_RESPONSE_TIMEOUT:PT2M}
+    max-connections: ${HTTP_MAX_CONNECTIONS:200}
   query:
     max-question-length: ${QUERY_MAX_QUESTION_LENGTH:2000}
     include-sources-by-default: ${QUERY_INCLUDE_SOURCES_BY_DEFAULT:true}
@@ -51,11 +65,67 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus,metrics
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+      show-details: when-authorized
   metrics:
     tags:
       application: rag-query-service
+
+platform:
+  logging:
+    aspect-enabled: ${PLATFORM_LOGGING_ASPECT_ENABLED:true}
+    slow-threshold: ${PLATFORM_LOGGING_SLOW_THRESHOLD:PT1S}
+  cors:
+    # The UI normally calls through its nginx proxy; list origins only for direct calls.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-methods: GET,POST,OPTIONS
+  api:
+    title: RAG query service
+    description: Answers questions from the uploaded documents, streamed as server-sent events
+    version: v1
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 50
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        record-failure-predicate: com.suraj.rag.query.platform.resilience.RemoteCallFailure
+    instances:
+      embedding-search:
+        base-config: default
+      reranker:
+        base-config: default
+      llm:
+        base-config: default
+        record-failure-predicate: com.suraj.rag.query.platform.resilience.StreamStartFailure
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 5s
+        retry-exception-predicate: com.suraj.rag.query.platform.resilience.RemoteCallFailure
+    instances:
+      embedding-search:
+        base-config: default
+      reranker:
+        base-config: default
+        max-attempts: 2
+      llm:
+        base-config: default
+        max-attempts: 2
+        # Only failures before the first token; a broken stream is never repeated.
+        retry-exception-predicate: com.suraj.rag.query.platform.resilience.StreamStartFailure

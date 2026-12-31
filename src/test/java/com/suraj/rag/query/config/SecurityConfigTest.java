@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @SpringBootTest(
@@ -24,7 +25,12 @@ class SecurityConfigTest {
                 .bodyValue("{\"question\":\"What is due?\"}")
                 .exchange()
                 .expectStatus()
-                .isUnauthorized();
+                .isUnauthorized()
+                .expectHeader()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("UNAUTHORIZED");
     }
 
     @Test
@@ -37,6 +43,19 @@ class SecurityConfigTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest();
+    }
+
+    @Test
+    void aTokenForAnotherAudienceIsRejected() {
+        Jwt jwt =
+                Jwt.withTokenValue("t")
+                        .header("alg", "none")
+                        .audience(java.util.List.of("someone-else"))
+                        .build();
+
+        org.assertj.core.api.Assertions.assertThat(
+                        SecurityConfig.audienceValidator("rag-platform").validate(jwt).hasErrors())
+                .isTrue();
     }
 
     @Test

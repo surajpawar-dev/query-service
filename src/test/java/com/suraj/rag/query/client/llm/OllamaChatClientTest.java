@@ -9,8 +9,10 @@ import com.suraj.rag.query.dto.QueryHistoryMessage;
 import com.suraj.rag.query.exception.ErrorCode;
 import com.suraj.rag.query.exception.QueryException;
 import com.suraj.rag.query.support.StubServer;
+import com.suraj.rag.query.support.TestResilience;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,8 @@ class OllamaChatClientTest {
                                 "llama3.1",
                                 Duration.ofSeconds(5),
                                 0.2,
-                                12000));
+                                12000),
+                        TestResilience.withRetries(2));
     }
 
     @AfterEach
@@ -101,5 +104,31 @@ class OllamaChatClientTest {
                                     .isEqualTo(ErrorCode.LLM_STREAM_FAILED);
                         })
                 .verify();
+    }
+
+    @Test
+    void retriesAModelThatFailsBeforeAnsweringThenStreams() {
+        AtomicInteger attempts = new AtomicInteger();
+        ollama.handle(
+                "/api/chat",
+                call ->
+                        attempts.incrementAndGet() == 1
+                                ? new StubServer.Reply(503, "application/json", "{}")
+                                : new StubServer.Reply(200, "application/x-ndjson", STREAM));
+
+        StepVerifier.create(client.streamGroundedAnswer("prompt"))
+                .expectNext("The total", " is", "\n", "INR 247,800.")
+                .verifyComplete();
+        assertThat(attempts).hasValue(2);
+    }
+
+    @Test
+    void aClientErrorIsNotRetried() {
+        ollama.reply("/api/chat", 400, "application/json", "{\"error\":\"bad request\"}");
+
+        StepVerifier.create(client.streamGroundedAnswer("prompt"))
+                .expectError(QueryException.class)
+                .verify();
+        assertThat(ollama.calls()).hasSize(1);
     }
 }

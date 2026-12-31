@@ -1,5 +1,7 @@
 package com.suraj.rag.query.config;
 
+import com.suraj.rag.query.common.ApiPaths;
+import com.suraj.rag.query.platform.security.ProblemSecurityHandlers;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -16,31 +18,58 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
 
+/**
+ * With {@code SECURITY_JWT_ENABLED=true} every question needs a token from rag-auth-service, and
+ * the token is passed on to the embedding service, which only searches that person's documents.
+ */
 @Configuration
 @EnableWebFluxSecurity
 class SecurityConfig {
 
+    private static final String[] OPEN_PATHS = {
+        ApiPaths.ACTUATOR_HEALTH_ROOT,
+        ApiPaths.ACTUATOR_HEALTH,
+        ApiPaths.ACTUATOR_INFO,
+        ApiPaths.ACTUATOR_PROMETHEUS,
+        ApiPaths.OPENAPI,
+        ApiPaths.SWAGGER_UI,
+        ApiPaths.SWAGGER_HTML
+    };
+
+    private static final String INVALID_TOKEN = "invalid_token";
+    private static final String WRONG_AUDIENCE = "The token is not meant for this platform";
+
     @Bean
     SecurityWebFilterChain securityWebFilterChain(
-            ServerHttpSecurity http, SecurityProperties securityProperties) {
+            ServerHttpSecurity http,
+            SecurityProperties securityProperties,
+            ProblemSecurityHandlers problemHandlers,
+            CorsConfigurationSource corsConfigurationSource) {
         http.csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
-                .formLogin(ServerHttpSecurity.FormLoginSpec::disable);
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .exceptionHandling(
+                        errors ->
+                                errors.authenticationEntryPoint(problemHandlers.entryPoint())
+                                        .accessDeniedHandler(
+                                                problemHandlers.accessDeniedHandler()));
         if (securityProperties.enabled()) {
             http.authorizeExchange(
                             exchanges ->
                                     exchanges
-                                            .pathMatchers(
-                                                    "/actuator/health",
-                                                    "/actuator/health/**",
-                                                    "/v3/api-docs/**",
-                                                    "/swagger-ui.html",
-                                                    "/swagger-ui/**")
+                                            .pathMatchers(OPEN_PATHS)
                                             .permitAll()
                                             .anyExchange()
                                             .authenticated())
-                    .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                    .oauth2ResourceServer(
+                            oauth2 ->
+                                    oauth2.jwt(Customizer.withDefaults())
+                                            .authenticationEntryPoint(problemHandlers.entryPoint())
+                                            .accessDeniedHandler(
+                                                    problemHandlers.accessDeniedHandler()));
         } else {
             http.authorizeExchange(exchanges -> exchanges.anyExchange().permitAll());
         }
@@ -56,20 +85,21 @@ class SecurityConfig {
     ReactiveJwtDecoder reactiveJwtDecoder(SecurityProperties properties) {
         NimbusReactiveJwtDecoder decoder =
                 NimbusReactiveJwtDecoder.withJwkSetUri(properties.resolvedJwkSetUri()).build();
-        OAuth2TokenValidator<Jwt> audience =
-                jwt -> {
-                    List<String> audiences = jwt.getAudience();
-                    return audiences != null && audiences.contains(properties.audience())
-                            ? OAuth2TokenValidatorResult.success()
-                            : OAuth2TokenValidatorResult.failure(
-                                    new OAuth2Error(
-                                            "invalid_token",
-                                            "The token is not meant for this platform",
-                                            null));
-                };
         decoder.setJwtValidator(
                 new DelegatingOAuth2TokenValidator<>(
-                        JwtValidators.createDefaultWithIssuer(properties.issuerUri()), audience));
+                        JwtValidators.createDefaultWithIssuer(properties.issuerUri()),
+                        audienceValidator(properties.audience())));
         return decoder;
+    }
+
+    /** Accepts only tokens issued for this platform. */
+    static OAuth2TokenValidator<Jwt> audienceValidator(String audience) {
+        return jwt -> {
+            List<String> audiences = jwt.getAudience();
+            return audiences != null && audiences.contains(audience)
+                    ? OAuth2TokenValidatorResult.success()
+                    : OAuth2TokenValidatorResult.failure(
+                            new OAuth2Error(INVALID_TOKEN, WRONG_AUDIENCE, null));
+        };
     }
 }

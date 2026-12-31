@@ -1,9 +1,12 @@
 package com.suraj.rag.query.client.rerank;
 
+import com.suraj.rag.query.common.ResilienceNames;
 import com.suraj.rag.query.config.RetrievalProperties;
 import com.suraj.rag.query.dto.SourceChunk;
 import com.suraj.rag.query.exception.ErrorCode;
 import com.suraj.rag.query.exception.QueryException;
+import com.suraj.rag.query.platform.error.ApplicationException;
+import com.suraj.rag.query.platform.resilience.ReactiveResilience;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -12,7 +15,6 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -28,20 +30,27 @@ public class TeiReranker implements Reranker {
 
     static final String RETRIEVAL_SCORE_KEY = "retrievalScore";
     private static final Logger log = LoggerFactory.getLogger(TeiReranker.class);
-    private static final String RERANK_PATH = "/rerank";
+    private static final String RERANK = "/rerank";
+    private static final String FIELD_QUERY = "query";
+    private static final String FIELD_TEXTS = "texts";
+    private static final String FIELD_TRUNCATE = "truncate";
 
     private final WebClient webClient;
     private final RetrievalProperties.Reranker properties;
+    private final ReactiveResilience resilience;
 
     public TeiReranker(
-            WebClient.Builder webClientBuilder, RetrievalProperties retrievalProperties) {
+            WebClient.Builder webClientBuilder,
+            RetrievalProperties retrievalProperties,
+            ReactiveResilience resilience) {
+        this.resilience = resilience;
         this.properties = retrievalProperties.reranker();
         if (properties.baseUrl() == null || properties.baseUrl().isBlank()) {
             throw new IllegalStateException(
                     "app.retrieval.reranker.base-url (RERANKER_BASE_URL) is required for the tei"
                             + " reranker");
         }
-        this.webClient = webClientBuilder.baseUrl(properties.baseUrl()).build();
+        this.webClient = webClientBuilder.clone().baseUrl(properties.baseUrl()).build();
     }
 
     @Override
@@ -53,31 +62,40 @@ public class TeiReranker implements Reranker {
                 candidates.stream()
                         .map(chunk -> chunk.content() == null ? "" : chunk.content())
                         .toList();
-        return webClient
-                .post()
-                .uri(RERANK_PATH)
-                .bodyValue(Map.of("query", question, "texts", texts, "truncate", true))
-                .retrieve()
-                .bodyToFlux(RerankScore.class)
-                .collectList()
-                .timeout(properties.requestTimeout())
+        Mono<List<RerankScore>> call =
+                webClient
+                        .post()
+                        .uri(RERANK)
+                        .bodyValue(
+                                Map.of(
+                                        FIELD_QUERY,
+                                        question,
+                                        FIELD_TEXTS,
+                                        texts,
+                                        FIELD_TRUNCATE,
+                                        true))
+                        .retrieve()
+                        .bodyToFlux(RerankScore.class)
+                        .collectList()
+                        .timeout(properties.requestTimeout());
+        return resilience
+                .mono(ResilienceNames.RERANKER, call)
                 .map(scores -> reorder(candidates, scores, topK))
                 .onErrorResume(
                         exception -> {
                             if (properties.failOpen()) {
-                                log.warn(
-                                        "Reranker failed, keeping the search order: {}",
-                                        exception.getMessage());
+                                String reason = exception.getMessage();
+                                log.warn("Reranker failed, keeping the search order: {}", reason);
                                 return Mono.just(
                                         candidates.size() > topK
                                                 ? candidates.subList(0, topK)
                                                 : candidates);
                             }
                             return Mono.error(
-                                    new QueryException(
-                                            ErrorCode.RERANK_FAILED,
-                                            HttpStatus.BAD_GATEWAY,
-                                            "Reranking failed"));
+                                    exception instanceof ApplicationException
+                                            ? exception
+                                            : new QueryException(
+                                                    ErrorCode.RERANK_FAILED, exception));
                         });
     }
 

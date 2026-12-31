@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v1/embeddings/search"
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": {
+      "matches": [
+        {
+          "documentId": "11111111-1111-1111-1111-111111111111",
+          "chunkId": "22222222-2222-2222-2222-222222222222",
+          "chunkOrder": 0,
+          "content": "Sample chunk from the stub: the office opens at 9 AM and closes at 6 PM on weekdays.",
+          "score": 0.92,
+          "metadata": { "fileName": "sample.pdf", "pageNumber": 1 }
+        }
+      ]
+    }
+  }
+}

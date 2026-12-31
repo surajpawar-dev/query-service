@@ -1,0 +1,85 @@
+# Runs rag-query-service on its own.
+#
+#   docker compose up -d                      stand-ins for the embedding service (port 8082) and
+#                                             Ollama (port 11434) that return canned answers, for
+#                                             running the service from your IDE or ./mvnw
+#   docker compose --profile app up -d        the same, plus the service itself in a container
+#
+# The stand-ins are WireMock servers configured by the files in ./stubs. To use a real model,
+# start Ollama instead of llm-stub (see README.md). Stop the parent platform first: both use the
+# same host ports.
+name: rag-query-service
+
+# Spring Boot readiness probe without needing curl in the image.
+x-spring-healthcheck: &spring-healthcheck
+  test:
+    - CMD-SHELL
+    - >-
+      bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 &&
+      printf "GET /actuator/health/readiness HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 &&
+      grep -q "\"status\":\"UP\"" <&3'
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+services:
+  embedding-stub:
+    image: wiremock/wiremock:3.9.2
+    ports:
+      - "8082:8080"
+    volumes:
+      - "./stubs/embedding:/home/wiremock"
+
+  llm-stub:
+    image: wiremock/wiremock:3.9.2
+    ports:
+      - "11434:8080"
+    volumes:
+      - "./stubs/llm:/home/wiremock"
+
+  # Real model instead of llm-stub: docker compose --profile ollama up -d embedding-stub ollama ollama-pull
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - "ollama-data:/root/.ollama"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  ollama-pull:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "ollama pull ${LLM_MODEL:-llama3.1}"
+
+  rag-query-service:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      - embedding-stub
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: 8080
+      EMBEDDING_SERVICE_BASE_URL: ${EMBEDDING_SERVICE_BASE_URL:-http://embedding-stub:8080}
+      LLM_PROVIDER: ollama
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://llm-stub:8080}
+      LLM_MODEL: ${LLM_MODEL:-llama3.1}
+      SECURITY_JWT_ENABLED: "false"
+    ports:
+      - "8083:8080"
+    healthcheck: *spring-healthcheck
+
+volumes:
+  ollama-data:

@@ -13,8 +13,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 /**
- * A small HTTP server for tests. Each path answers with a fixed reply or a function of the
- * request, and every call is recorded.
+ * A small HTTP server for tests. Each path answers with a fixed reply or a function of the request,
+ * and every call is recorded.
  */
 public final class StubServer implements AutoCloseable {
 

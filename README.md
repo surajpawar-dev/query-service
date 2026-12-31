@@ -30,6 +30,31 @@ For real answers you need Ollama with a chat model (`llama3.1` by default, about
 running embedding service with indexed documents. For a first run you need neither: the compose
 file in this folder starts stand-ins that return a fixed answer.
 
+## Required configuration
+
+This service needs no AWS resources, database or queue. It needs two other services and, in a
+shared environment, an identity provider.
+
+| Resource | Default | Locally | In a shared environment |
+| --- | --- | --- | --- |
+| Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `rag-embedding-service` on port 8082 | `rag-embedding-service` on an internal address |
+| Chat model | `llama3.1` on Ollama | `llm-stub` from this folder's compose, or Ollama with `ollama pull llama3.1` | An Ollama server reachable from the service, with the model pulled. Use enough CPU or a GPU for your traffic |
+| JWT issuer | none | Off (`SECURITY_JWT_ENABLED=false`) | Your identity provider (Cognito, Keycloak, Auth0 …) |
+
+### Environment variables you must set
+
+| Variable | Locally | In a shared environment | Meaning |
+| --- | --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `prod` | Picks the settings profile |
+| `EMBEDDING_SERVICE_BASE_URL` | optional (`http://localhost:8082`) | **required** | Embedding service address |
+| `LLM_PROVIDER` | optional (`ollama`) | **required**: `ollama` | LLM provider |
+| `LLM_BASE_URL` | optional (`http://localhost:11434`) | **required** | Ollama address |
+| `LLM_MODEL` | optional (`llama3.1`) | **required** | Chat model. It must already be pulled on that Ollama server |
+| `SECURITY_JWT_ENABLED` | optional (`false`) | optional (`true` in `prod`) | Require a JWT on the API |
+| `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` | not needed | **required** while JWT is on | Your identity provider's issuer URL |
+
+Everything else in [Configuration](#configuration) has a working default.
+
 ## Quick start
 
 ### Option 1: run the whole platform (recommended)
@@ -204,7 +229,7 @@ Health and metrics: `/actuator/health`, `/actuator/prometheus`, `/actuator/metri
 ## Higher environments
 
 Run with `SPRING_PROFILES_ACTIVE=prod`. That profile has no local defaults, so set
-`EMBEDDING_SERVICE_BASE_URL`, `LLM_BASE_URL` and `LLM_MODEL`. JWT validation should be on
+`EMBEDDING_SERVICE_BASE_URL`, `LLM_PROVIDER`, `LLM_BASE_URL` and `LLM_MODEL`. JWT validation should be on
 (`SECURITY_JWT_ENABLED=true`, with `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` set to
 your identity provider).
 

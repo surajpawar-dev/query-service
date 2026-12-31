@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 @Component
 public class OllamaChatClient implements LlmClient {
@@ -28,6 +29,11 @@ public class OllamaChatClient implements LlmClient {
     private static final String GENERAL_INSTRUCTIONS =
             "You are a helpful assistant. Use the conversation history when it is relevant. Keep"
                     + " answers direct and useful.";
+    private static final String REWRITE_INSTRUCTIONS =
+            "Rewrite the last question so it can be understood without the conversation. Keep its"
+                    + " meaning, name what words like it, they or that refer to, and do not answer"
+                    + " it. Reply with the rewritten question only.";
+    private static final double REWRITE_TEMPERATURE = 0.0;
 
     private final WebClient webClient;
     private final LlmProperties properties;
@@ -54,12 +60,27 @@ public class OllamaChatClient implements LlmClient {
         return streamAnswer(GENERAL_INSTRUCTIONS, history, question);
     }
 
+    @Override
+    public Mono<String> rewriteQuestion(String question, List<QueryHistoryMessage> history) {
+        return streamAnswer(REWRITE_INSTRUCTIONS, history, question, REWRITE_TEMPERATURE)
+                .collect(StringBuilder::new, StringBuilder::append)
+                .map(StringBuilder::toString);
+    }
+
     private Flux<String> streamAnswer(String systemMessage, String userMessage) {
         return streamAnswer(systemMessage, List.of(), userMessage);
     }
 
     private Flux<String> streamAnswer(
             String systemMessage, List<QueryHistoryMessage> history, String userMessage) {
+        return streamAnswer(systemMessage, history, userMessage, properties.temperature());
+    }
+
+    private Flux<String> streamAnswer(
+            String systemMessage,
+            List<QueryHistoryMessage> history,
+            String userMessage,
+            double temperature) {
         List<OllamaMessage> messages = new ArrayList<>();
         messages.add(new OllamaMessage(ROLE_SYSTEM, systemMessage));
         if (history != null) {
@@ -76,10 +97,7 @@ public class OllamaChatClient implements LlmClient {
 
         OllamaChatRequest request =
                 new OllamaChatRequest(
-                        properties.model(),
-                        messages,
-                        true,
-                        new OllamaOptions(properties.temperature()));
+                        properties.model(), messages, true, new OllamaOptions(temperature));
 
         Flux<OllamaChatStreamResponse> call =
                 webClient

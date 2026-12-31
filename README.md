@@ -137,6 +137,9 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `EMBEDDING_SERVICE_BASE_URL` | `http://localhost:8082` | Embedding service address |
 | `EMBEDDING_SERVICE_REQUEST_TIMEOUT` | `PT30S` | Search timeout |
 | `DATABASE_URL` | `jdbc:postgresql://localhost:5436/query?options=-c%20TimeZone=UTC` | Saved chats database |
+| `QUERY_REWRITE_ENABLED` | `true` | Rewrite a follow-up question into a full question with the model before searching |
+| `QUERY_REWRITE_TIMEOUT` | `PT15S` | How long to wait for the rewrite; after that the earlier messages and the question are searched as they are |
+| `QUERY_REWRITE_HISTORY_MESSAGES` | `6` | How many of the latest earlier messages the model sees for the rewrite |
 | `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `query` / `query` | Database login |
 | `CONVERSATION_HISTORY_SIZE` | `12` | How many earlier messages of a saved chat are sent with each new question (0 to 12) |
 | `CONVERSATION_DATABASE_THREADS` | `10` | Threads kept for database calls, so they never run on the request threads |
@@ -288,7 +291,7 @@ Accept: text/event-stream
 | `topK` | Optional, 1 to 50 |
 | `documentIds` | Optional. Limits the search to these documents |
 | `includeSources` | Optional. Defaults to `QUERY_INCLUDE_SOURCES_BY_DEFAULT` |
-| `history` | Optional, up to 12 earlier turns, each with `role` `user` or `assistant` |
+| `history` | Optional, up to 12 earlier turns, each with `role` `user` or `assistant`. With earlier turns, the question is first rewritten into a full question for the search, so "and can I carry them over?" searches for carrying over leave days |
 | `conversationId` | Optional. A saved chat to continue: its earlier messages are used in place of `history`, and the question and the finished answer are saved to it |
 
 Stream:
@@ -318,6 +321,9 @@ Each person sees only their own chats. With login off, every chat belongs to one
 | `GET /api/v1/conversations/{id}` | A chat with every message and its sources, oldest first |
 | `PATCH /api/v1/conversations/{id}` | Renames it, body `{"title": "..."}` |
 | `DELETE /api/v1/conversations/{id}` | Deletes it and its messages |
+
+The metric `query.rewrite`, tagged `outcome=rewritten` or `outcome=fell_back`, counts how often
+follow-ups were rewritten.
 
 Health and metrics: `/actuator/health`, `/actuator/info`, `/actuator/prometheus`. API docs:
 `/swagger-ui.html`.

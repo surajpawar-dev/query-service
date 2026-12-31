@@ -72,6 +72,25 @@ class OllamaChatClientTest {
     }
 
     @Test
+    void aRewriteJoinsTheStreamAndAsksForAnExactAnswer() throws Exception {
+        ollama.reply("/api/chat", 200, "application/x-ndjson", STREAM);
+
+        StepVerifier.create(
+                        client.rewriteQuestion(
+                                "And the deposit?",
+                                List.of(new QueryHistoryMessage("user", "What is the rent?"))))
+                .expectNext("The total is\nINR 247,800.")
+                .verifyComplete();
+
+        JsonNode request = mapper.readTree(ollama.calls().get(0).body());
+        assertThat(request.at("/options/temperature").asDouble()).isZero();
+        assertThat(request.at("/messages/0/content").asText())
+                .startsWith("Rewrite the last question");
+        assertThat(request.at("/messages/1/content").asText()).isEqualTo("What is the rent?");
+        assertThat(request.at("/messages/2/content").asText()).isEqualTo("And the deposit?");
+    }
+
+    @Test
     void directAnswersSendUsableHistoryOnly() throws Exception {
         ollama.reply("/api/chat", 200, "application/x-ndjson", STREAM);
         List<QueryHistoryMessage> history =

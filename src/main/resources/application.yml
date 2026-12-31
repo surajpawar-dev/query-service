@@ -50,6 +50,11 @@ app:
   query:
     max-question-length: ${QUERY_MAX_QUESTION_LENGTH:2000}
     include-sources-by-default: ${QUERY_INCLUDE_SOURCES_BY_DEFAULT:true}
+    # A follow-up like "and the deposit?" is rewritten into a full question before the search.
+    rewrite:
+      enabled: ${QUERY_REWRITE_ENABLED:true}
+      timeout: ${QUERY_REWRITE_TIMEOUT:PT15S}
+      history-messages: ${QUERY_REWRITE_HISTORY_MESSAGES:6}
   embedding-service:
     base-url: ${EMBEDDING_SERVICE_BASE_URL:http://localhost:8082}
     default-top-k: ${QUERY_DEFAULT_TOP_K:5}

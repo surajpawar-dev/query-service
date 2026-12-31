@@ -13,6 +13,7 @@ import com.suraj.rag.query.client.rerank.Reranker;
 import com.suraj.rag.query.config.EmbeddingServiceProperties;
 import com.suraj.rag.query.config.LlmProperties;
 import com.suraj.rag.query.config.QueryProperties;
+import com.suraj.rag.query.config.QuestionRewriteProperties;
 import com.suraj.rag.query.config.RetrievalProperties;
 import com.suraj.rag.query.dto.EmbeddingSearchRequest;
 import com.suraj.rag.query.dto.EmbeddingSearchResponse;
@@ -21,6 +22,7 @@ import com.suraj.rag.query.dto.QueryMode;
 import com.suraj.rag.query.dto.QueryRequest;
 import com.suraj.rag.query.dto.QueryStreamEvent;
 import com.suraj.rag.query.dto.SourceChunk;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,7 @@ class QueryOrchestrationServiceTest {
                                 Duration.ofSeconds(30),
                                 0.2,
                                 5000));
+        when(llmClient.rewriteQuestion(any(), any())).thenReturn(Mono.empty());
         service = service(RetrievalProperties.RerankerProvider.NONE, new NoOpReranker());
     }
 
@@ -72,7 +75,12 @@ class QueryOrchestrationServiceTest {
                                 40,
                                 Duration.ofSeconds(5),
                                 true)),
-                reranker);
+                reranker,
+                new QuestionRewriter(
+                        llmClient,
+                        new QuestionRewriteProperties(true, Duration.ofSeconds(5), 6),
+                        new QueryProperties(2000, true),
+                        new SimpleMeterRegistry()));
     }
 
     @Test
@@ -180,5 +188,44 @@ class QueryOrchestrationServiceTest {
                 ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
         verify(embeddingSearchClient).search(requestCaptor.capture());
         assertThat(requestCaptor.getValue().topK()).isEqualTo(12);
+    }
+
+    @Test
+    void aRewrittenFollowUpIsWhatGetsSearchedAndReranked() {
+        SourceChunk source =
+                new SourceChunk(
+                        UUID.randomUUID(), UUID.randomUUID(), 1, "Up to 5 days.", 0.9, Map.of());
+        when(llmClient.rewriteQuestion(any(), any()))
+                .thenReturn(Mono.just("Can unused leave days be carried over?"));
+        when(embeddingSearchClient.search(any()))
+                .thenReturn(Mono.just(new EmbeddingSearchResponse(List.of(source), "HYBRID")));
+        when(llmClient.streamGroundedAnswer(any())).thenReturn(Flux.just("Up to 5 days."));
+        List<QueryHistoryMessage> history =
+                List.of(
+                        new QueryHistoryMessage("user", "How many leave days do I get?"),
+                        new QueryHistoryMessage("assistant", "You get 24 days."));
+
+        StepVerifier.create(
+                        service.stream(
+                                new QueryRequest(
+                                        "Can I carry them over?",
+                                        QueryMode.ALL_DOCUMENTS,
+                                        5,
+                                        null,
+                                        false,
+                                        history)))
+                .expectNext(QueryStreamEvent.token("Up to 5 days."))
+                .expectNext(QueryStreamEvent.done())
+                .verifyComplete();
+
+        ArgumentCaptor<EmbeddingSearchRequest> sent =
+                ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
+        verify(embeddingSearchClient).search(sent.capture());
+        assertThat(sent.getValue().query()).isEqualTo("Can unused leave days be carried over?");
+        assertThat(sent.getValue().keywordQuery())
+                .isEqualTo("Can unused leave days be carried over?");
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(llmClient).streamGroundedAnswer(prompt.capture());
+        assertThat(prompt.getValue()).contains("Can I carry them over?");
     }
 }

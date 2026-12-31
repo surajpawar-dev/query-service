@@ -13,6 +13,7 @@ import com.suraj.rag.query.exception.QueryException;
 import com.suraj.rag.query.repository.AnswerFeedbackRepository;
 import com.suraj.rag.query.repository.ConversationMessageRepository;
 import com.suraj.rag.query.repository.ConversationRepository;
+import com.suraj.rag.query.savedanswer.SavedAnswerStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -35,9 +36,13 @@ public class AnswerFeedbackStore {
     private final ConversationRepository conversations;
     private final ConversationMessageRepository messages;
     private final AnswerFeedbackRepository feedback;
+    private final SavedAnswerStore savedAnswers;
     private final Clock clock;
 
-    /** Saves or replaces the rating on one answer. */
+    /**
+     * Saves or replaces the rating on one answer. A thumbs down also drops the saved copies of the
+     * answer, so the question is answered afresh next time.
+     */
     @Transactional
     public AnswerFeedbackResponse rate(
             String ownerId, UUID conversationId, UUID messageId, FeedbackRequest request) {
@@ -49,6 +54,9 @@ public class AnswerFeedbackStore {
         rating.setRating(request.rating());
         rating.setComment(textOrNull(request.comment()));
         rating.setUpdatedAt(now);
+        if (request.rating() == FeedbackRating.DOWN && !rating.getQuestion().isEmpty()) {
+            savedAnswers.forget(ownerId, rating.getQuestion());
+        }
         return response(feedback.save(rating));
     }
 

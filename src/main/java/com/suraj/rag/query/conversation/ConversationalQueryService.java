@@ -3,7 +3,7 @@ package com.suraj.rag.query.conversation;
 import com.suraj.rag.query.dto.QueryRequest;
 import com.suraj.rag.query.dto.QueryStreamEvent;
 import com.suraj.rag.query.dto.SourceChunk;
-import com.suraj.rag.query.service.QueryOrchestrationService;
+import com.suraj.rag.query.savedanswer.SavedAnswerService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -14,24 +14,25 @@ import reactor.core.publisher.Mono;
 /**
  * Answers a question, and when it belongs to a saved chat, sends the chat's earlier messages with
  * it and saves the question and the finished answer. The done event then names the saved answer. A
- * failed answer is not saved; the question stays, so the chat shows what was asked.
+ * failed answer is not saved; the question stays, so the chat shows what was asked. A repeat of a
+ * question answered a moment ago gets the same answer, as {@link SavedAnswerService} decides.
  */
 @Service
 public class ConversationalQueryService {
 
-    private final QueryOrchestrationService orchestration;
+    private final SavedAnswerService answers;
     private final ConversationService conversations;
 
     public ConversationalQueryService(
-            QueryOrchestrationService orchestration, ConversationService conversations) {
-        this.orchestration = orchestration;
+            SavedAnswerService answers, ConversationService conversations) {
+        this.answers = answers;
         this.conversations = conversations;
     }
 
     public Flux<QueryStreamEvent> stream(QueryRequest request) {
         UUID conversationId = request.conversationId();
         if (conversationId == null) {
-            return orchestration.stream(request);
+            return answers.stream(request);
         }
         return conversations
                 .recordQuestion(conversationId, request.question())
@@ -41,7 +42,7 @@ public class ConversationalQueryService {
                                         () ->
                                                 recorded(
                                                         conversationId,
-                                                        orchestration.stream(
+                                                        answers.stream(
                                                                 request.withHistory(history)))));
     }
 
@@ -62,7 +63,7 @@ public class ConversationalQueryService {
                     }
                     return conversations
                             .recordAnswer(conversationId, answer.toString(), sources)
-                            .map(messageId -> QueryStreamEvent.saved(conversationId, messageId));
+                            .map(messageId -> event.savedTo(conversationId, messageId));
                 });
     }
 }

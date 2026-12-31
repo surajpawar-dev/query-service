@@ -11,7 +11,8 @@ import static org.mockito.Mockito.when;
 
 import com.suraj.rag.query.dto.QueryRequest;
 import com.suraj.rag.query.dto.QueryStreamEvent;
-import com.suraj.rag.query.service.QueryOrchestrationService;
+import com.suraj.rag.query.savedanswer.SavedAnswerService;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ import reactor.test.StepVerifier;
 
 class ConversationalQueryServiceTest {
 
-    private final QueryOrchestrationService orchestration = mock(QueryOrchestrationService.class);
+    private final SavedAnswerService orchestration = mock(SavedAnswerService.class);
     private final ConversationService conversations = mock(ConversationService.class);
     private final ConversationalQueryService service =
             new ConversationalQueryService(orchestration, conversations);
@@ -54,6 +55,27 @@ class ConversationalQueryServiceTest {
                 .expectNext(QueryStreamEvent.token("Be"))
                 .verifyError(IllegalStateException.class);
         verify(conversations, never()).recordAnswer(any(), anyString(), anyList());
+    }
+
+    @Test
+    void aRepeatedAnswerSavedToAChatKeepsWhenItWasFirstGiven() {
+        UUID chat = UUID.randomUUID();
+        UUID message = UUID.randomUUID();
+        Instant first = Instant.parse("2026-12-31T09:00:00Z");
+        QueryRequest request = new QueryRequest("Why?", null, null, null, null, null, chat);
+        when(conversations.recordQuestion(chat, "Why?")).thenReturn(Mono.just(List.of()));
+        when(orchestration.stream(any()))
+                .thenReturn(
+                        Flux.just(
+                                QueryStreamEvent.token("Because."),
+                                QueryStreamEvent.repeated(first)));
+        when(conversations.recordAnswer(chat, "Because.", List.of()))
+                .thenReturn(Mono.just(message));
+
+        StepVerifier.create(service.stream(request))
+                .expectNext(QueryStreamEvent.token("Because."))
+                .expectNext(new QueryStreamEvent("done", null, null, chat, message, first))
+                .verifyComplete();
     }
 
     @Test

@@ -151,6 +151,8 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `QUERY_REWRITE_ENABLED` | `true` | Rewrite a follow-up question into a full question with the model before searching |
 | `QUERY_REWRITE_TIMEOUT` | `PT15S` | How long to wait for the rewrite; after that the earlier messages and the question are searched as they are |
 | `QUERY_REWRITE_HISTORY_MESSAGES` | `6` | How many of the latest earlier messages the model sees for the rewrite |
+| `SAVED_ANSWERS_ENABLED` | `true` | Give the saved answer again when the same person asks the same question, with no search or model call |
+| `SAVED_ANSWERS_TIME_TO_LIVE` | `PT6H` | How long a saved answer is given again; after that the question is answered afresh, so new or deleted documents are picked up |
 | `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `query` / `query` | Database login |
 | `CONVERSATION_HISTORY_SIZE` | `12` | How many earlier messages of a saved chat are sent with each new question (0 to 12) |
 | `CONVERSATION_DATABASE_THREADS` | `10` | Threads kept for database calls, so they never run on the request threads |
@@ -304,6 +306,7 @@ Accept: text/event-stream
 | `includeSources` | Optional. Defaults to `QUERY_INCLUDE_SOURCES_BY_DEFAULT` |
 | `history` | Optional, up to 12 earlier turns, each with `role` `user` or `assistant`. With earlier turns, the question is first rewritten into a full question for the search, so "and can I carry them over?" searches for carrying over leave days |
 | `conversationId` | Optional. A saved chat to continue: its earlier messages are used in place of `history`, and the question and the finished answer are saved to it |
+| `fresh` | Optional. `true` answers afresh even when the same question was answered a moment ago, and keeps the new answer in place of the old one |
 
 Stream:
 
@@ -320,6 +323,27 @@ data:{"type":"done","content":null,"sources":null}
 
 When the question belongs to a saved chat, the `done` event also carries `conversationId` and
 the saved answer's `messageId`.
+
+### Repeat questions
+
+When the same person asks the same question again, the answer kept from the first time is sent
+straight back, with its sources, and nothing is searched or sent to the model. The `done` event
+then carries `savedAt`, when the answer was first given:
+
+```text
+event:done
+data:{"type":"done","content":null,"sources":null,"savedAt":"2026-12-31T18:11:00.391Z"}
+```
+
+- **Same question:** case, extra spaces and the punctuation at the end are ignored. The mode, the
+  documents searched, `topK` and `includeSources` must match.
+- **Never shared:** each person's saved answers are their own.
+- **Follow-ups:** a question with earlier messages, sent in `history` or from a saved chat, is
+  always answered afresh, since its answer depends on those messages.
+- **Answering afresh:** send `"fresh": true`. A thumbs down on an answer also drops its saved
+  copies.
+- **How long:** answers are kept for `SAVED_ANSWERS_TIME_TO_LIVE` (6 hours by default), then the
+  question is answered afresh, so documents uploaded or deleted since are picked up.
 
 ### Saved chats
 
@@ -388,7 +412,8 @@ makes one up when it is missing and returns it in the response.
   and login checks are left out.
 - **Logs:** each log line shows `[traceId-spanId]`.
 - **Metrics:** Prometheus metrics are at `/actuator/prometheus`, with a latency histogram for
-  every endpoint.
+  every endpoint. `query_saved_answers_total{result="hit"}` and `{result="miss"}` count repeat
+  questions answered from a saved answer and questions answered afresh.
 
 The platform repo runs Jaeger, Prometheus and a Grafana dashboard with
 `docker compose --profile observability up -d`.

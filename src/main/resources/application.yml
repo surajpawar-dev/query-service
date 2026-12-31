@@ -55,6 +55,11 @@ app:
       enabled: ${QUERY_REWRITE_ENABLED:true}
       timeout: ${QUERY_REWRITE_TIMEOUT:PT15S}
       history-messages: ${QUERY_REWRITE_HISTORY_MESSAGES:6}
+    # The same question from the same person is answered again from the saved answer, with no
+    # search or model call, until it is this old. Follow-up questions are always answered afresh.
+    saved-answers:
+      enabled: ${SAVED_ANSWERS_ENABLED:true}
+      time-to-live: ${SAVED_ANSWERS_TIME_TO_LIVE:PT6H}
   embedding-service:
     base-url: ${EMBEDDING_SERVICE_BASE_URL:http://localhost:8082}
     default-top-k: ${QUERY_DEFAULT_TOP_K:5}

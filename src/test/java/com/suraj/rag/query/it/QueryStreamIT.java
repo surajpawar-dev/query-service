@@ -134,6 +134,46 @@ class QueryStreamIT extends PostgresSupport {
     }
 
     @Test
+    void aRepeatQuestionIsAnsweredFromTheSavedAnswerUntilAFreshOneIsAskedFor() throws Exception {
+        EMBEDDING.reply(
+                "/api/v1/embeddings/search",
+                200,
+                "application/json",
+                mapper.writeValueAsString(
+                        Map.of("mode", "HYBRID", "matches", List.of(match(0, "Opens at 8.")))));
+        RERANKER.reply("/rerank", 200, "application/json", "[{\"index\":0,\"score\":0.9}]");
+        OLLAMA.reply(
+                "/api/chat",
+                200,
+                "application/x-ndjson",
+                "{\"message\":{\"role\":\"assistant\",\"content\":\"At 8.\"},\"done\":true}\n");
+
+        List<ServerSentEvent<String>> first =
+                ask(Map.of("question", "When does the cafeteria open?", "mode", "ALL_DOCUMENTS"));
+        List<ServerSentEvent<String>> repeat =
+                ask(Map.of("question", "when does the cafeteria open", "mode", "ALL_DOCUMENTS"));
+
+        assertThat(doneOf(first).has("savedAt")).isFalse();
+        assertThat(doneOf(repeat).has("savedAt")).isTrue();
+        assertThat(repeat).extracting(ServerSentEvent::event).contains("token", "sources");
+        assertThat(OLLAMA.calls()).hasSize(1);
+        assertThat(EMBEDDING.calls()).hasSize(1);
+
+        List<ServerSentEvent<String>> fresh =
+                ask(
+                        Map.of(
+                                "question",
+                                "When does the cafeteria open?",
+                                "mode",
+                                "ALL_DOCUMENTS",
+                                "fresh",
+                                true));
+
+        assertThat(doneOf(fresh).has("savedAt")).isFalse();
+        assertThat(OLLAMA.calls()).hasSize(2);
+    }
+
+    @Test
     void aGeneralQuestionSkipsTheDocuments() {
         OLLAMA.reply(
                 "/api/chat",
@@ -190,6 +230,15 @@ class QueryStreamIT extends PostgresSupport {
                 .exchange()
                 .expectStatus()
                 .isBadRequest();
+    }
+
+    private JsonNode doneOf(List<ServerSentEvent<String>> events) throws Exception {
+        return mapper.readTree(
+                events.stream()
+                        .filter(event -> "done".equals(event.event()))
+                        .findFirst()
+                        .orElseThrow()
+                        .data());
     }
 
     private List<ServerSentEvent<String>> ask(Map<String, Object> request) {

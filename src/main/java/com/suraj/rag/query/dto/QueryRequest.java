@@ -13,6 +13,8 @@ import java.util.UUID;
  *
  * @param conversationId a saved chat to continue; its earlier messages are used in place of {@code
  *     history}, and the question and answer are saved to it
+ * @param fresh true answers afresh even when the same question was answered a moment ago, and keeps
+ *     the new answer in place of the old one
  */
 public record QueryRequest(
         @NotBlank @Size(max = 2000) String question,
@@ -21,7 +23,8 @@ public record QueryRequest(
         List<UUID> documentIds,
         Boolean includeSources,
         @Valid @Size(max = 12) List<QueryHistoryMessage> history,
-        UUID conversationId) {
+        UUID conversationId,
+        Boolean fresh) {
 
     /** A question that is not part of a saved chat. */
     public QueryRequest(
@@ -34,9 +37,28 @@ public record QueryRequest(
         this(question, mode, topK, documentIds, includeSources, history, null);
     }
 
+    /**
+     * A question that may belong to a saved chat, answered from a saved answer when there is one.
+     */
+    public QueryRequest(
+            String question,
+            QueryMode mode,
+            Integer topK,
+            List<UUID> documentIds,
+            Boolean includeSources,
+            List<QueryHistoryMessage> history,
+            UUID conversationId) {
+        this(question, mode, topK, documentIds, includeSources, history, conversationId, null);
+    }
+
+    /** Whether the question must be answered afresh. */
+    public boolean wantsFreshAnswer() {
+        return Boolean.TRUE.equals(fresh);
+    }
+
     /** The same question with other earlier messages. */
     public QueryRequest withHistory(List<QueryHistoryMessage> earlier) {
         return new QueryRequest(
-                question, mode, topK, documentIds, includeSources, earlier, conversationId);
+                question, mode, topK, documentIds, includeSources, earlier, conversationId, fresh);
     }
 }

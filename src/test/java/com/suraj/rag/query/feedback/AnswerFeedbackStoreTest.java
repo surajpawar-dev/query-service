@@ -2,6 +2,8 @@ package com.suraj.rag.query.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.suraj.rag.query.dto.FeedbackRating;
@@ -13,6 +15,7 @@ import com.suraj.rag.query.entity.ConversationMessage;
 import com.suraj.rag.query.repository.AnswerFeedbackRepository;
 import com.suraj.rag.query.repository.ConversationMessageRepository;
 import com.suraj.rag.query.repository.ConversationRepository;
+import com.suraj.rag.query.savedanswer.SavedAnswerStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -29,11 +32,13 @@ class AnswerFeedbackStoreTest {
     private final ConversationMessageRepository messages =
             mock(ConversationMessageRepository.class);
     private final AnswerFeedbackRepository feedback = mock(AnswerFeedbackRepository.class);
+    private final SavedAnswerStore savedAnswers = mock(SavedAnswerStore.class);
     private final AnswerFeedbackStore store =
             new AnswerFeedbackStore(
                     conversations,
                     messages,
                     feedback,
+                    savedAnswers,
                     Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
 
     @Test
@@ -104,6 +109,32 @@ class AnswerFeedbackStoreTest {
                         new FeedbackRequest(FeedbackRating.DOWN, null));
 
         assertThat(saved.question()).isEmpty();
+        verifyNoInteractions(savedAnswers);
+    }
+
+    @Test
+    void aThumbsDownDropsTheSavedCopiesOfTheAnswer() {
+        UUID chatId = UUID.randomUUID();
+        ConversationMessage question = new ConversationMessage();
+        question.setRole("user");
+        question.setContent("When is rent due?");
+        ConversationMessage answer = new ConversationMessage();
+        answer.setId(UUID.randomUUID());
+        answer.setConversationId(chatId);
+        answer.setPosition(1);
+        answer.setRole("assistant");
+        answer.setContent("On Friday.");
+        when(conversations.existsByIdAndOwnerId(chatId, "asha")).thenReturn(true);
+        when(messages.findByIdAndConversationId(answer.getId(), chatId))
+                .thenReturn(Optional.of(answer));
+        when(messages.findByConversationIdAndPosition(chatId, 0)).thenReturn(Optional.of(question));
+        when(feedback.findByMessageId(answer.getId())).thenReturn(Optional.empty());
+        when(feedback.save(ArgumentMatchers.any(AnswerFeedback.class)))
+                .thenAnswer(call -> call.getArgument(0));
+
+        store.rate("asha", chatId, answer.getId(), new FeedbackRequest(FeedbackRating.DOWN, null));
+
+        verify(savedAnswers).forget("asha", "When is rent due?");
     }
 
     private static SourceChunk source(double score) {

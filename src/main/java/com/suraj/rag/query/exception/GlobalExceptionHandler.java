@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.support.WebExchangeBindException;
@@ -40,6 +41,19 @@ public class GlobalExceptionHandler {
                 exception.getMessage());
         return build(
                 exception.httpStatus(), exception.errorCode(), exception.getMessage(), exchange);
+    }
+
+    /**
+     * Keeps framework errors such as an unknown path (404) or wrong method (405) at their own
+     * status.
+     */
+    @ExceptionHandler(ErrorResponseException.class)
+    ResponseEntity<ErrorResponse> handleFrameworkError(
+            ErrorResponseException exception, ServerWebExchange exchange) {
+        HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+        ErrorCode code =
+                status.is4xxClientError() ? ErrorCode.VALIDATION_ERROR : ErrorCode.INTERNAL_ERROR;
+        return build(status, code, status.getReasonPhrase(), exchange);
     }
 
     @ExceptionHandler(Exception.class)

@@ -166,6 +166,10 @@ You get `token` events with the answer, a `sources` event with the chunks used, 
 ./mvnw spotless:apply    # fix formatting (google-java-format, AOSP style)
 ```
 
+Every pull request and every push to `main` runs the same `./mvnw verify` (tests and the
+formatting check) and a Docker image build on GitHub Actions (`.github/workflows/ci.yml`). Run
+`./mvnw spotless:apply` before you push if the formatting check fails.
+
 ## API
 
 ### Stream an answer

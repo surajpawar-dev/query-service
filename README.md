@@ -9,6 +9,13 @@ Each source carries a `citation` number in its metadata. Passages from the same 
 file share one number, and the prompt asks the model to cite them inline as `[1]`, `[2]`, so the
 chat can turn each mark into a link to that page.
 
+Search runs in two passes. The embedding service looks for chunks both by keyword (BM25) and by
+meaning (vectors) and merges the two lists. This service asks it for more chunks than it needs
+(`topK` × `RERANKER_CANDIDATE_MULTIPLIER`), then reranks them and keeps the best `topK`. The
+default reranker needs no extra server: it scores each chunk by how many of the question's words
+and word pairs it holds, plus where the search placed it. A cross-encoder model can take its place
+with `RERANKER_PROVIDER=tei`.
+
 It does not upload files, parse PDFs, create embeddings or write vectors. Those steps belong to
 the other services of the Document RAG Platform.
 
@@ -44,7 +51,7 @@ shared environment, the auth service (`rag-auth-service`).
 | --- | --- | --- | --- |
 | Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `rag-embedding-service` on port 8082 | `rag-embedding-service` on an internal address |
 | Chat model | `llama3.1` on Ollama | `llm-stub` from this folder's compose, or Ollama with `ollama pull llama3.1` | An Ollama server reachable from the service, with the model pulled. Use enough CPU or a GPU for your traffic |
-| Reranker (optional) | off (`RERANKER_PROVIDER=none`) | Not needed. To try it, `docker compose --profile reranker up -d` in the parent folder | A Text Embeddings Inference server running a reranker model such as `BAAI/bge-reranker-base`, on an internal address. Plan on a GPU, or about 2 CPU cores, for steady traffic |
+| Model reranker (optional) | built-in word-match reranker (`RERANKER_PROVIDER=local`) | Not needed. To try the model one, `docker compose --profile reranker up -d` in the parent folder | A Text Embeddings Inference server running a reranker model such as `BAAI/bge-reranker-base`, on an internal address. Plan on a GPU, or about 2 CPU cores, for steady traffic |
 | Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
 
 ### Environment variables you must set
@@ -151,7 +158,7 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `QUERY_MAX_QUESTION_LENGTH` | `2000` | Longest accepted question |
 | `QUERY_INCLUDE_SOURCES_BY_DEFAULT` | `true` | Send the source chunks after the answer |
 | `QUERY_SEARCH_MODE` | `hybrid` | `hybrid` (keyword + vector) or `vector`. Sent to the embedding service with every search |
-| `RERANKER_PROVIDER` | `none` | `none` keeps the search order; `tei` reorders the chunks with a cross-encoder |
+| `RERANKER_PROVIDER` | `local` | `local` reorders the chunks by the question's words and word pairs plus their search rank, with no extra server; `tei` uses a cross-encoder instead; `none` keeps the search order |
 | `RERANKER_BASE_URL` | `http://localhost:8090` | Text Embeddings Inference address, for `tei` |
 | `RERANKER_CANDIDATE_MULTIPLIER` | `4` | With a reranker, fetch `topK` × this many chunks and keep the best `topK` |
 | `RERANKER_MAX_CANDIDATES` | `40` | Upper limit on chunks sent to the reranker |

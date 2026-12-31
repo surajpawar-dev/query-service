@@ -63,8 +63,9 @@ app:
     # hybrid = keyword + vector search; vector = vector only
     search-mode: ${QUERY_SEARCH_MODE:hybrid}
     reranker:
-      # none = keep the search order; tei = cross-encoder behind a TEI /rerank endpoint
-      provider: ${RERANKER_PROVIDER:none}
+      # none = keep the search order; local = rank by the question's words, no model server;
+      # tei = cross-encoder behind a TEI /rerank endpoint
+      provider: ${RERANKER_PROVIDER:local}
       base-url: ${RERANKER_BASE_URL:http://localhost:8090}
       candidate-multiplier: ${RERANKER_CANDIDATE_MULTIPLIER:4}
       max-candidates: ${RERANKER_MAX_CANDIDATES:40}

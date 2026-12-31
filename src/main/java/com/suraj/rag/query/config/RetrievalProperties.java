@@ -24,8 +24,9 @@ public record RetrievalProperties(
         @Valid @NotNull Reranker reranker) {
 
     /**
-     * @param provider {@code none} (keep the search order) or {@code tei} (a cross-encoder served
-     *     with the Text Embeddings Inference {@code /rerank} API)
+     * @param provider {@code none} (keep the search order), {@code local} (rank by the question's
+     *     words, with no model server) or {@code tei} (a cross-encoder served with the Text
+     *     Embeddings Inference {@code /rerank} API)
      * @param baseUrl reranker address, for {@code tei}
      * @param candidateMultiplier how many more chunks than {@code topK} to fetch for reranking
      * @param maxCandidates upper limit on the chunks sent to the reranker
@@ -47,6 +48,7 @@ public record RetrievalProperties(
 
     public enum RerankerProvider {
         NONE,
+        LOCAL,
         TEI
     }
 }

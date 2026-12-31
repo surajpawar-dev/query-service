@@ -158,6 +158,8 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `CONVERSATION_DATABASE_THREADS` | `10` | Threads kept for database calls, so they never run on the request threads |
 | `QUERY_DEFAULT_TOP_K` | `5` | Chunks retrieved when the request gives no `topK` |
 | `QUERY_MAX_QUESTION_LENGTH` | `2000` | Longest accepted question |
+| `QUESTION_DAILY_LIMIT` | `300` | Questions one signed-in person may ask each day; `0` turns the limit off. Admins and services have none |
+| `USAGE_TIME_ZONE` | `UTC` | Where the day starts and ends for the daily limit |
 | `QUERY_INCLUDE_SOURCES_BY_DEFAULT` | `true` | Send the source chunks after the answer |
 | `QUERY_SEARCH_MODE` | `hybrid` | `hybrid` (keyword + vector) or `vector`. Sent to the embedding service with every search |
 | `RERANKER_PROVIDER` | `local` | `local` reorders the chunks by the question's words and word pairs plus their search rank, with no extra server; `tei` uses a cross-encoder instead; `none` keeps the search order |
@@ -397,8 +399,24 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `NO_CONTEXT_FOUND` | 404 | Nothing in the documents matched |
 | `CONVERSATION_NOT_FOUND` | 404 | The chat does not exist or belongs to someone else |
 | `ANSWER_NOT_FOUND` | 404 | The answer is not in that chat |
+| `QUESTION_LIMIT_REACHED` | 429 | The person has asked all `QUESTION_DAILY_LIMIT` questions for today; `detail` says when they can ask again |
 | `EMBEDDING_SEARCH_FAILED`, `RERANK_FAILED`, `LLM_STREAM_FAILED` | 502 | That service kept failing after retries |
 | `DEPENDENCY_UNAVAILABLE` | 503 | A circuit breaker is open |
+
+Errors on `/api/v1/query/stream` are sent as `application/problem+json` too, even when the
+request only accepts `text/event-stream`, so the caller can always read the reason.
+
+### Usage
+
+`GET /api/v1/usage` returns how many questions the caller asked today:
+
+```json
+{ "questionsToday": 12, "questionLimit": 300, "resetsAt": "2027-01-01T00:00:00Z" }
+```
+
+A limit of `0` means the caller has none (an admin, a service, or anyone while login is off).
+Counts are kept per person and day in the `daily_usage` table, one atomic step per question, and
+counts older than a month are cleared.
 
 Send `X-Correlation-Id` to follow one question through the logs of every service; the service
 makes one up when it is missing and returns it in the response.

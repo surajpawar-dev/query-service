@@ -12,7 +12,8 @@ public enum ErrorCode implements ApiErrorCode {
     LLM_STREAM_FAILED(HttpStatus.BAD_GATEWAY, "The language model did not answer"),
     CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Chat not found"),
     ANSWER_NOT_FOUND(HttpStatus.NOT_FOUND, "Answer not found"),
-    NOT_AN_ANSWER(HttpStatus.BAD_REQUEST, "Only answers can be rated");
+    NOT_AN_ANSWER(HttpStatus.BAD_REQUEST, "Only answers can be rated"),
+    QUESTION_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "Daily question limit reached");
 
     private final HttpStatus status;
     private final String title;

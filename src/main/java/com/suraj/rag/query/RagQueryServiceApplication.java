@@ -9,6 +9,7 @@ import com.suraj.rag.query.config.QuestionRewriteProperties;
 import com.suraj.rag.query.config.RetrievalProperties;
 import com.suraj.rag.query.config.SavedAnswerProperties;
 import com.suraj.rag.query.config.SecurityProperties;
+import com.suraj.rag.query.config.UsageLimitProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,7 +24,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
     QueryProperties.class,
     RetrievalProperties.class,
     SavedAnswerProperties.class,
-    SecurityProperties.class
+    SecurityProperties.class,
+    UsageLimitProperties.class
 })
 public class RagQueryServiceApplication {
 

@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
@@ -101,6 +102,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             String reason = problem.getDetail();
             ProblemDetails.enrich(problem, code, path, CorrelationIds.of(exchange));
             log.warn("Request rejected: code={} path={} reason={}", code, path, reason);
+            HttpHeaders problemHeaders = new HttpHeaders();
+            if (headers != null) {
+                problemHeaders.putAll(headers);
+            }
+            problemHeaders.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            return super.createResponseEntity(body, problemHeaders, statusCode, exchange);
         }
         return super.createResponseEntity(body, headers, statusCode, exchange);
     }
@@ -117,6 +124,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             ServerWebExchange exchange, ApiErrorCode code, String detail) {
         ProblemDetail problem =
                 ProblemDetails.of(code, detail, pathOf(exchange), CorrelationIds.of(exchange));
-        return ResponseEntity.status(problem.getStatus()).body(problem);
+        return ResponseEntity.status(problem.getStatus())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 }

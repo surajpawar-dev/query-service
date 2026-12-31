@@ -4,6 +4,7 @@ import com.suraj.rag.query.common.ApiPaths;
 import com.suraj.rag.query.conversation.ConversationalQueryService;
 import com.suraj.rag.query.dto.QueryRequest;
 import com.suraj.rag.query.dto.QueryStreamEvent;
+import com.suraj.rag.query.usage.QuestionLimitService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -18,15 +19,20 @@ import reactor.core.publisher.Flux;
 public class QueryController {
 
     private final ConversationalQueryService queryService;
+    private final QuestionLimitService questionLimits;
 
-    public QueryController(ConversationalQueryService queryService) {
+    public QueryController(
+            ConversationalQueryService queryService, QuestionLimitService questionLimits) {
         this.queryService = queryService;
+        this.questionLimits = questionLimits;
     }
 
     @PostMapping(value = ApiPaths.QUERY_STREAM, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<QueryStreamEvent>> streamAnswer(
             @Valid @RequestBody QueryRequest request) {
-        return queryService.stream(request)
+        return questionLimits
+                .countQuestion()
+                .thenMany(Flux.defer(() -> queryService.stream(request)))
                 .map(event -> ServerSentEvent.builder(event).event(event.type()).build());
     }
 }

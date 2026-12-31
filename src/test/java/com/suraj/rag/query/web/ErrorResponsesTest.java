@@ -48,6 +48,23 @@ class ErrorResponsesTest extends PostgresSupport {
     }
 
     @Test
+    void aStreamRequestStillGetsItsProblemAsJson() {
+        client.post()
+                .uri(STREAM)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectHeader()
+                .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
     void anUnexpectedFailureHidesItsDetails() {
         when(service.stream(any())).thenThrow(new IllegalStateException("secret internals"));
 

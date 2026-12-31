@@ -60,6 +60,11 @@ app:
     saved-answers:
       enabled: ${SAVED_ANSWERS_ENABLED:true}
       time-to-live: ${SAVED_ANSWERS_TIME_TO_LIVE:PT6H}
+  # Questions one signed-in person may ask each day. 0 turns the limit off. Admins and services
+  # have no limit.
+  usage:
+    questions-per-day: ${QUESTION_DAILY_LIMIT:300}
+    time-zone: ${USAGE_TIME_ZONE:UTC}
   embedding-service:
     base-url: ${EMBEDDING_SERVICE_BASE_URL:http://localhost:8082}
     default-top-k: ${QUERY_DEFAULT_TOP_K:5}

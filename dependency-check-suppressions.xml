@@ -10,4 +10,10 @@
   </suppress>
 -->
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress until="2027-06-30Z">
+    <notes>The scanner matches spring-boot-devtools to VMware Tools by name. It is a different
+      product, and devtools is left out of the packaged jar.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework\.boot/spring-boot-devtools@.*$</packageUrl>
+    <cpe>cpe:/a:vmware:tools</cpe>
+  </suppress>
 </suppressions>

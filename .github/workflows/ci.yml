@@ -95,8 +95,16 @@ jobs:
 
       # Fails when a dependency has a known vulnerability scored 7 or higher. Checked findings
       # that do not apply go in dependency-check-suppressions.xml with a note and a review date.
+      # Without an NVD key the download is often refused for too many requests. Then the scan
+      # still runs on what it has, a finding still fails the job, and a download error only warns.
       - name: Scan the dependencies
-        run: ./mvnw -B -ntp org.owasp:dependency-check-maven:check
+        run: |
+          if [ -z "$NVD_API_KEY" ]; then
+            echo "::warning::No NVD_API_KEY secret, so a failed download of the vulnerability data does not fail this job."
+            ./mvnw -B -ntp org.owasp:dependency-check-maven:check -DfailOnError=false
+          else
+            ./mvnw -B -ntp org.owasp:dependency-check-maven:check
+          fi
 
       - name: Upload the scan report
         if: always()

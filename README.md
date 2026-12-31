@@ -34,14 +34,14 @@ file in this folder starts stand-ins that return a fixed answer.
 ## Required configuration
 
 This service needs no AWS resources, database or queue. It needs two other services and, in a
-shared environment, an identity provider.
+shared environment, the auth service (`rag-auth-service`).
 
 | Resource | Default | Locally | In a shared environment |
 | --- | --- | --- | --- |
 | Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `rag-embedding-service` on port 8082 | `rag-embedding-service` on an internal address |
 | Chat model | `llama3.1` on Ollama | `llm-stub` from this folder's compose, or Ollama with `ollama pull llama3.1` | An Ollama server reachable from the service, with the model pulled. Use enough CPU or a GPU for your traffic |
-| JWT issuer | none | Off (`SECURITY_JWT_ENABLED=false`) | Your identity provider (Cognito, Keycloak, Auth0 …) |
 | Reranker (optional) | off (`RERANKER_PROVIDER=none`) | Not needed. To try it, `docker compose --profile reranker up -d` in the parent folder | A Text Embeddings Inference server running a reranker model such as `BAAI/bge-reranker-base`, on an internal address. Plan on a GPU, or about 2 CPU cores, for steady traffic |
+| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in `prod` |
 
 ### Environment variables you must set
 
@@ -52,9 +52,9 @@ shared environment, an identity provider.
 | `LLM_PROVIDER` | optional (`ollama`) | **required**: `ollama` | LLM provider |
 | `LLM_BASE_URL` | optional (`http://localhost:11434`) | **required** | Ollama address |
 | `LLM_MODEL` | optional (`llama3.1`) | **required** | Chat model. It must already be pulled on that Ollama server |
-| `SECURITY_JWT_ENABLED` | optional (`false`) | optional (`true` in `prod`) | Require a JWT on the API |
-| `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` | not needed | **required** while JWT is on | Your identity provider's issuer URL |
 | `RERANKER_BASE_URL` | not needed | **required** when `RERANKER_PROVIDER=tei` | Reranker address |
+| `SECURITY_JWT_ENABLED` | optional (`false`) | optional (`true` in `prod`) | Require a token from the auth service on the API |
+| `SECURITY_JWT_ISSUER_URI` | not needed | **required** while login is on | The auth service's `AUTH_ISSUER`, for example `https://auth.internal.example.com` |
 
 Everything else in [Configuration](#configuration) has a working default.
 
@@ -149,7 +149,28 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `LLM_REQUEST_TIMEOUT` | `PT2M` | Longest time to wait for the model |
 | `LLM_TEMPERATURE` | `0.2` | Lower is more literal |
 | `LLM_MAX_CONTEXT_CHARACTERS` | `12000` | Most chunk text put into one prompt |
-| `SECURITY_JWT_ENABLED` | `false` | Require a JWT on the API |
+| `SECURITY_JWT_ENABLED` | `false` (`true` in `prod`) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
+| `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
+| `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
+| `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
+
+## Login
+
+With `SECURITY_JWT_ENABLED=true`, every API call needs `Authorization: Bearer <token>` with a
+token signed by `rag-auth-service`. Calls come from the UI. Outgoing calls: None. It passes the person's token on to the embedding service.
+
+The service checks the signature against the auth service's public keys (fetched on the first
+request and cached, so startup does not wait for the auth service), the expiry, the issuer and
+the audience. Health checks, metrics and the API docs stay open.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8084/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@rag.local","password":"admin12345"}' | jq -r .accessToken)
+```
+
+Then add `-H "Authorization: Bearer $TOKEN"` to the requests below. With login off (the local
+default) the requests work as they are.
 
 ## Retrieval: hybrid search and reranking
 
@@ -260,13 +281,14 @@ Health and metrics: `/actuator/health`, `/actuator/prometheus`, `/actuator/metri
 | Log says `Reranker failed, keeping the search order` | The reranker is not running or is slow. Check `RERANKER_BASE_URL`, raise `RERANKER_REQUEST_TIMEOUT`, or set `RERANKER_PROVIDER=none` |
 | `502` with `RERANK_FAILED` | Same as above, with `RERANKER_FAIL_OPEN=false` |
 | `port is already allocated` from `docker compose up` | Another stack (the parent's, or another service's) uses 8082 or 11434. Stop it with `docker compose down` in that folder |
+| `401` on every call | Login is on and the token is missing, expired (15 minutes by default) or from another issuer. Sign in again, and check that `SECURITY_JWT_ISSUER_URI` and `SECURITY_JWT_AUDIENCE` match `AUTH_ISSUER` and `AUTH_AUDIENCE` on the auth service |
 
 ## Higher environments
 
 Run with `SPRING_PROFILES_ACTIVE=prod`. That profile has no local defaults, so set
-`EMBEDDING_SERVICE_BASE_URL`, `LLM_PROVIDER`, `LLM_BASE_URL` and `LLM_MODEL`. JWT validation should be on
-(`SECURITY_JWT_ENABLED=true`, with `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` set to
-your identity provider).
+`EMBEDDING_SERVICE_BASE_URL`, `LLM_PROVIDER`, `LLM_BASE_URL` and `LLM_MODEL`. Login should be on
+(`SECURITY_JWT_ENABLED=true`, with `SECURITY_JWT_ISSUER_URI` set to
+the auth service's `AUTH_ISSUER`).
 
 - Keep the query, embedding and LLM traffic on internal addresses.
 - Don't log raw questions if they can hold sensitive data.

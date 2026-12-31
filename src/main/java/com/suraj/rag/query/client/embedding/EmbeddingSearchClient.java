@@ -21,7 +21,12 @@ public class EmbeddingSearchClient {
 
     public EmbeddingSearchClient(
             WebClient.Builder webClientBuilder, EmbeddingServiceProperties properties) {
-        this.webClient = webClientBuilder.baseUrl(properties.baseUrl()).build();
+        this.webClient =
+                webClientBuilder
+                        .clone()
+                        .baseUrl(properties.baseUrl())
+                        .filter(BearerTokenForwarding.filter())
+                        .build();
         this.requestTimeout = properties.requestTimeout();
     }
 

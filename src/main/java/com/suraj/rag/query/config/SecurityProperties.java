@@ -1,6 +1,28 @@
 package com.suraj.rag.query.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
+/**
+ * Checking the tokens that rag-auth-service signs.
+ *
+ * @param enabled when false every request is allowed, as before login existed
+ * @param issuerUri expected {@code iss} claim; the same value as {@code AUTH_ISSUER}
+ * @param jwkSetUri where the public keys are; defaults to {@code
+ *     <issuer-uri>/.well-known/jwks.json}
+ * @param audience expected {@code aud} claim
+ */
 @ConfigurationProperties(prefix = "security.jwt")
-public record SecurityProperties(boolean enabled) {}
+public record SecurityProperties(
+        boolean enabled,
+        @DefaultValue("http://localhost:8084") String issuerUri,
+        String jwkSetUri,
+        @DefaultValue("rag-platform") String audience) {
+
+    public String resolvedJwkSetUri() {
+        if (jwkSetUri != null && !jwkSetUri.isBlank()) {
+            return jwkSetUri;
+        }
+        return issuerUri.replaceAll("/+$", "") + "/.well-known/jwks.json";
+    }
+}

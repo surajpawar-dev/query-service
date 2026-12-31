@@ -1,7 +1,2 @@
-*.java text eol=crlf
-*.yml text eol=crlf
-*.yaml text eol=crlf
-*.xml text eol=crlf
-*.md text eol=crlf
+/mvnw text eol=lf
 *.cmd text eol=crlf
-mvnw text eol=lf

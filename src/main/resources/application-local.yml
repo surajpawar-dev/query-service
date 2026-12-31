@@ -9,3 +9,7 @@ app:
 security:
   jwt:
     enabled: ${SECURITY_JWT_ENABLED:false}
+
+server:
+  # Host port when run outside Docker; docker-compose sets SERVER_PORT=8080 inside the container.
+  port: ${SERVER_PORT:8083}

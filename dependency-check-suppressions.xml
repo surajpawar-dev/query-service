@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Findings that were checked and do not apply to this service. Each entry needs a note saying why
+  and a review date, for example:
+
+  <suppress until="2027-06-30Z">
+    <notes>Only reachable through a feature we do not use.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.example/library@.*$</packageUrl>
+    <cve>CVE-0000-00000</cve>
+  </suppress>
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>

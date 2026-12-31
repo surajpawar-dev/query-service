@@ -2,8 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev, sit, uat, prod]
   pull_request:
+  schedule:
+    # Weekly dependency scan, so new vulnerabilities show up without a code change
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,8 +19,64 @@ permissions:
 jobs:
   build:
     name: Build, test and check formatting
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Sonar needs the history to tell new code from old
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # verify runs spotless:check, the unit tests, the integration tests (Testcontainers, so it
+      # needs Docker, which the runner has) and the JaCoCo coverage check.
+      # Run ./mvnw spotless:apply before pushing to fix formatting.
+      - name: Build and test
+        run: ./mvnw -B -ntp verify
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          retention-days: 7
+
+      # Runs only when the repository has a SONAR_TOKEN secret and a SONAR_HOST_URL variable
+      - name: Sonar analysis
+        if: env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != ''
+        run: ./mvnw -B -ntp sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN"
+
+      - name: Build the Docker image
+        run: docker build --tag rag-query-service:ci .
+
+  dependency-check:
+    name: Dependency vulnerability scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Optional, but without it the first download of the vulnerability data is very slow
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,18 +86,23 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # verify runs the tests and spotless:check, so unformatted code fails here.
-      # Run ./mvnw spotless:apply before pushing to fix it.
-      - name: Build and test
-        run: ./mvnw -B -ntp verify
+      - name: Restore the vulnerability data
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: dependency-check-data-${{ github.run_id }}
+          restore-keys: dependency-check-data-
 
-      - name: Upload test reports
-        if: failure()
+      # Fails when a dependency has a known vulnerability scored 7 or higher. Checked findings
+      # that do not apply go in dependency-check-suppressions.xml with a note and a review date.
+      - name: Scan the dependencies
+        run: ./mvnw -B -ntp org.owasp:dependency-check-maven:check
+
+      - name: Upload the scan report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports
-          path: target/surefire-reports/
-          retention-days: 7
-
-      - name: Build the Docker image
-        run: docker build --tag rag-query-service:ci .
+          name: dependency-check-report
+          path: target/dependency-check-report.*
+          if-no-files-found: ignore
+          retention-days: 14

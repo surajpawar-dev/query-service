@@ -17,6 +17,8 @@
     <springdoc.version>2.8.9</springdoc.version>
     <spotless.version>3.4.0</spotless.version>
     <jacoco.version>0.8.12</jacoco.version>
+    <dependency-check.version>13.1.0</dependency-check.version>
+    <dependency-check.fail-cvss>7</dependency-check.fail-cvss>
     <jacoco.minimum.line>0.80</jacoco.minimum.line>
     <jacoco.minimum.branch>0.65</jacoco.minimum.branch>
     <sonar.maven.version>4.0.0.4121</sonar.maven.version>
@@ -295,6 +297,29 @@
         <groupId>org.sonarsource.scanner.maven</groupId>
         <artifactId>sonar-maven-plugin</artifactId>
         <version>${sonar.maven.version}</version>
+      </plugin>
+      <!-- Known-vulnerability scan of the dependencies. Run it with
+           ./mvnw org.owasp:dependency-check-maven:check (CI does this). Set NVD_API_KEY for a
+           fast download of the vulnerability data. -->
+      <plugin>
+        <groupId>org.owasp</groupId>
+        <artifactId>dependency-check-maven</artifactId>
+        <version>${dependency-check.version}</version>
+        <configuration>
+          <failBuildOnCVSS>${dependency-check.fail-cvss}</failBuildOnCVSS>
+          <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+          <formats>
+            <format>HTML</format>
+            <format>JSON</format>
+          </formats>
+          <suppressionFiles>
+            <suppressionFile>${project.basedir}/dependency-check-suppressions.xml</suppressionFile>
+          </suppressionFiles>
+          <ossIndexAnalyzerEnabled>false</ossIndexAnalyzerEnabled>
+          <assemblyAnalyzerEnabled>false</assemblyAnalyzerEnabled>
+          <nodeAuditAnalyzerEnabled>false</nodeAuditAnalyzerEnabled>
+          <retireJsAnalyzerEnabled>false</retireJsAnalyzerEnabled>
+        </configuration>
       </plugin>
     </plugins>
   </build>

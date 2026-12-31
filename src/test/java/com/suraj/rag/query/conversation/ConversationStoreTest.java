@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.suraj.rag.query.config.ConversationProperties;
 import com.suraj.rag.query.entity.Conversation;
+import com.suraj.rag.query.repository.AnswerFeedbackRepository;
 import com.suraj.rag.query.repository.ConversationMessageRepository;
 import com.suraj.rag.query.repository.ConversationRepository;
 import java.time.Clock;
@@ -62,6 +63,7 @@ class ConversationStoreTest {
         return new ConversationStore(
                 conversations,
                 messages,
+                mock(AnswerFeedbackRepository.class),
                 new ConversationProperties(historySize, 2, 10),
                 Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
     }

@@ -4,10 +4,13 @@ import com.suraj.rag.query.config.ConversationProperties;
 import com.suraj.rag.query.dto.ConversationDetail;
 import com.suraj.rag.query.dto.ConversationMessageResponse;
 import com.suraj.rag.query.dto.ConversationSummary;
+import com.suraj.rag.query.dto.FeedbackRating;
 import com.suraj.rag.query.dto.QueryHistoryMessage;
 import com.suraj.rag.query.dto.SourceChunk;
+import com.suraj.rag.query.entity.AnswerFeedback;
 import com.suraj.rag.query.entity.Conversation;
 import com.suraj.rag.query.entity.ConversationMessage;
+import com.suraj.rag.query.repository.AnswerFeedbackRepository;
 import com.suraj.rag.query.repository.ConversationMessageRepository;
 import com.suraj.rag.query.repository.ConversationRepository;
 import java.time.Clock;
@@ -15,7 +18,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationStore {
 
     static final String NEW_CHAT_TITLE = "New chat";
-    static final String USER = "user";
-    static final String ASSISTANT = "assistant";
+    public static final String USER = "user";
+    public static final String ASSISTANT = "assistant";
     static final int AUTO_TITLE_LENGTH = 60;
 
     /** Longest earlier message sent with a question, matching what a caller may send. */
@@ -43,6 +48,7 @@ public class ConversationStore {
 
     private final ConversationRepository conversations;
     private final ConversationMessageRepository messages;
+    private final AnswerFeedbackRepository feedback;
     private final ConversationProperties properties;
     private final Clock clock;
 
@@ -66,10 +72,11 @@ public class ConversationStore {
     @Transactional(readOnly = true)
     public ConversationDetail get(String ownerId, UUID conversationId) {
         Conversation conversation = owned(ownerId, conversationId);
+        List<ConversationMessage> saved =
+                messages.findByConversationIdOrderByPositionAsc(conversationId);
+        Map<UUID, FeedbackRating> ratings = ratings(saved);
         List<ConversationMessageResponse> all =
-                messages.findByConversationIdOrderByPositionAsc(conversationId).stream()
-                        .map(ConversationStore::response)
-                        .toList();
+                saved.stream().map(m -> response(m, ratings.get(m.getId()))).toList();
         return new ConversationDetail(
                 conversation.getId(),
                 conversation.getTitle(),
@@ -184,12 +191,27 @@ public class ConversationStore {
                 conversation.getUpdatedAt());
     }
 
-    private static ConversationMessageResponse response(ConversationMessage message) {
+    private Map<UUID, FeedbackRating> ratings(List<ConversationMessage> saved) {
+        List<UUID> answers =
+                saved.stream()
+                        .filter(m -> ASSISTANT.equals(m.getRole()))
+                        .map(ConversationMessage::getId)
+                        .toList();
+        if (answers.isEmpty()) {
+            return Map.of();
+        }
+        return feedback.findByMessageIdIn(answers).stream()
+                .collect(Collectors.toMap(AnswerFeedback::getMessageId, AnswerFeedback::getRating));
+    }
+
+    private static ConversationMessageResponse response(
+            ConversationMessage message, FeedbackRating feedback) {
         return new ConversationMessageResponse(
                 message.getId(),
                 message.getRole(),
                 message.getContent(),
                 message.getSources() == null ? List.of() : message.getSources(),
-                message.getCreatedAt());
+                message.getCreatedAt(),
+                feedback);
     }
 }

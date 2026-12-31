@@ -17,6 +17,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     Optional<Conversation> findByIdAndOwnerId(UUID id, String ownerId);
 
+    boolean existsByIdAndOwnerId(UUID id, String ownerId);
+
     /** Locks the chat, so two questions asked at once are saved one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Conversation c where c.id = :id and c.ownerId = :ownerId")

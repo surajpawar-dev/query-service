@@ -10,7 +10,9 @@ public enum ErrorCode implements ApiErrorCode {
     EMBEDDING_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "Searching the documents failed"),
     RERANK_FAILED(HttpStatus.BAD_GATEWAY, "Ranking the search results failed"),
     LLM_STREAM_FAILED(HttpStatus.BAD_GATEWAY, "The language model did not answer"),
-    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Chat not found");
+    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Chat not found"),
+    ANSWER_NOT_FOUND(HttpStatus.NOT_FOUND, "Answer not found"),
+    NOT_AN_ANSWER(HttpStatus.BAD_REQUEST, "Only answers can be rated");
 
     private final HttpStatus status;
     private final String title;

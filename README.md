@@ -320,7 +320,15 @@ Each person sees only their own chats. With login off, every chat belongs to one
 | `POST /api/v1/conversations` | Starts a chat. Body `{"title": "..."}` is optional; without a title the first question names it |
 | `GET /api/v1/conversations/{id}` | A chat with every message and its sources, oldest first |
 | `PATCH /api/v1/conversations/{id}` | Renames it, body `{"title": "..."}` |
-| `DELETE /api/v1/conversations/{id}` | Deletes it and its messages |
+| `DELETE /api/v1/conversations/{id}` | Deletes it, its messages and their ratings |
+| `PUT /api/v1/conversations/{id}/messages/{messageId}/feedback` | Rates an answer, body `{"rating": "UP" or "DOWN", "comment": "..."}`. The comment is optional (up to 1000 characters). Rating again replaces the earlier rating |
+| `DELETE /api/v1/conversations/{id}/messages/{messageId}/feedback` | Takes the rating back |
+| `GET /api/v1/feedback?rating=DOWN&page=0&size=20` | Your ratings, newest first, optionally only ups or downs |
+
+Each rating is saved with the question, the answer, its sources and the best search score
+(`topScore`), so poor answers can be reviewed later without opening the chat. A chat read with
+`GET /api/v1/conversations/{id}` shows each rated answer's `feedback`. The metric
+`query.feedback`, tagged `rating=UP` or `rating=DOWN`, counts ratings as they are given.
 
 The metric `query.rewrite`, tagged `outcome=rewritten` or `outcome=fell_back`, counts how often
 follow-ups were rewritten.
@@ -350,7 +358,10 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `VALIDATION_FAILED` | 400 | The body breaks a rule above; `errors` lists the fields |
 | `QUESTION_TOO_LONG` | 400 | The question is longer than `QUERY_MAX_QUESTION_LENGTH` |
 | `UNAUTHORIZED` | 401 | Login is on and the token is missing or invalid |
+| `NOT_AN_ANSWER` | 400 | A rating was sent for a question, not an answer |
 | `NO_CONTEXT_FOUND` | 404 | Nothing in the documents matched |
+| `CONVERSATION_NOT_FOUND` | 404 | The chat does not exist or belongs to someone else |
+| `ANSWER_NOT_FOUND` | 404 | The answer is not in that chat |
 | `EMBEDDING_SEARCH_FAILED`, `RERANK_FAILED`, `LLM_STREAM_FAILED` | 502 | That service kept failing after retries |
 | `DEPENDENCY_UNAVAILABLE` | 503 | A circuit breaker is open |
 

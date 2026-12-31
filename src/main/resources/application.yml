@@ -3,6 +3,12 @@ spring:
     name: rag-query-service
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
+    # Every shared environment starts from the cloud profile
+    group:
+      dev: cloud
+      sit: cloud
+      uat: cloud
+      prod: cloud
   threads:
     virtual:
       enabled: true

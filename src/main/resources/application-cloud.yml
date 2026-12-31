@@ -1,0 +1,16 @@
+# Shared by dev, sit, uat and prod. Values come from environment variables, and each
+# environment's file in S3 (see application-<env>) can override them. Nothing here falls
+# back to a local default, so a missing value stops startup.
+
+app:
+  embedding-service:
+    base-url: ${EMBEDDING_SERVICE_BASE_URL}
+  llm:
+    provider: ${LLM_PROVIDER}
+    base-url: ${LLM_BASE_URL}
+    model: ${LLM_MODEL}
+
+security:
+  jwt:
+    enabled: ${SECURITY_JWT_ENABLED:true}
+    issuer-uri: ${SECURITY_JWT_ISSUER_URI}

@@ -1,12 +1,5 @@
-app:
-  embedding-service:
-    base-url: ${EMBEDDING_SERVICE_BASE_URL}
-  llm:
-    provider: ${LLM_PROVIDER}
-    base-url: ${LLM_BASE_URL}
-    model: ${LLM_MODEL}
-
-security:
-  jwt:
-    enabled: ${SECURITY_JWT_ENABLED:true}
-    issuer-uri: ${SECURITY_JWT_ISSUER_URI}
+# The prod environment: the cloud profile, then rag-query-service.yml from the prod/ folder of
+# the settings bucket (CONFIG_BUCKET). Values in that file win.
+spring:
+  config:
+    import: "optional:aws-s3:${CONFIG_BUCKET:rag-platform-config}/prod/rag-query-service.yml"

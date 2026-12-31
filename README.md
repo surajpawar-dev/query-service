@@ -41,19 +41,19 @@ shared environment, the auth service (`rag-auth-service`).
 | Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `rag-embedding-service` on port 8082 | `rag-embedding-service` on an internal address |
 | Chat model | `llama3.1` on Ollama | `llm-stub` from this folder's compose, or Ollama with `ollama pull llama3.1` | An Ollama server reachable from the service, with the model pulled. Use enough CPU or a GPU for your traffic |
 | Reranker (optional) | off (`RERANKER_PROVIDER=none`) | Not needed. To try it, `docker compose --profile reranker up -d` in the parent folder | A Text Embeddings Inference server running a reranker model such as `BAAI/bge-reranker-base`, on an internal address. Plan on a GPU, or about 2 CPU cores, for steady traffic |
-| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in `prod` |
+| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
 
 ### Environment variables you must set
 
 | Variable | Locally | In a shared environment | Meaning |
 | --- | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `prod` | Picks the settings profile |
+| `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `dev`, `sit`, `uat` or `prod` | Picks the settings profile |
 | `EMBEDDING_SERVICE_BASE_URL` | optional (`http://localhost:8082`) | **required** | Embedding service address |
 | `LLM_PROVIDER` | optional (`ollama`) | **required**: `ollama` | LLM provider |
 | `LLM_BASE_URL` | optional (`http://localhost:11434`) | **required** | Ollama address |
 | `LLM_MODEL` | optional (`llama3.1`) | **required** | Chat model. It must already be pulled on that Ollama server |
 | `RERANKER_BASE_URL` | not needed | **required** when `RERANKER_PROVIDER=tei` | Reranker address |
-| `SECURITY_JWT_ENABLED` | optional (`false`) | optional (`true` in `prod`) | Require a token from the auth service on the API |
+| `SECURITY_JWT_ENABLED` | optional (`false`) | optional (`true` in dev, sit, uat and prod) | Require a token from the auth service on the API |
 | `SECURITY_JWT_ISSUER_URI` | not needed | **required** while login is on | The auth service's `AUTH_ISSUER`, for example `https://auth.internal.example.com` |
 
 Everything else in [Configuration](#configuration) has a working default.
@@ -123,13 +123,13 @@ To change what the stand-ins return, edit the JSON files in `stubs/*/mappings` a
 ## Configuration
 
 Settings live in `src/main/resources/application.yml`, with profile overrides in
-`application-local.yml` and `application-prod.yml`. Every setting can be overridden with an
+`application-local.yml`, `application-cloud.yml` (shared by dev, sit, uat and prod) and one small file per environment. Every setting can be overridden with an
 environment variable. Copy `.env.example` to `.env` for your own values and load it into your
 shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 
 | Variable | Default (`local` profile) | Purpose |
 | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | `local` | `local` for your machine, `prod` for shared environments |
+| `SPRING_PROFILES_ACTIVE` | `local` | `local` for your machine, `dev`, `sit`, `uat` or `prod` for a shared environment |
 | `SERVER_PORT` | `8083` | HTTP port (the container uses 8080 inside) |
 | `EMBEDDING_SERVICE_BASE_URL` | `http://localhost:8082` | Embedding service address |
 | `EMBEDDING_SERVICE_REQUEST_TIMEOUT` | `PT30S` | Search timeout |
@@ -149,7 +149,7 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `LLM_REQUEST_TIMEOUT` | `PT2M` | Longest time to wait for the model |
 | `LLM_TEMPERATURE` | `0.2` | Lower is more literal |
 | `LLM_MAX_CONTEXT_CHARACTERS` | `12000` | Most chunk text put into one prompt |
-| `SECURITY_JWT_ENABLED` | `false` (`true` in `prod`) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
+| `SECURITY_JWT_ENABLED` | `false` (`true` in dev, sit, uat and prod) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
 | `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
 | `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
 | `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
@@ -335,7 +335,7 @@ makes one up when it is missing and returns it in the response.
 
 ## Higher environments
 
-Run with `SPRING_PROFILES_ACTIVE=prod`. That profile has no local defaults, so set
+Run with `SPRING_PROFILES_ACTIVE` set to `dev`, `sit`, `uat` or `prod`. Each starts from the `cloud` profile, which has no local defaults and reads its settings file from S3 (see `config/s3` in the platform repo), so set
 `EMBEDDING_SERVICE_BASE_URL`, `LLM_PROVIDER`, `LLM_BASE_URL` and `LLM_MODEL`. Login should be on
 (`SECURITY_JWT_ENABLED=true`, with `SECURITY_JWT_ISSUER_URI` set to
 the auth service's `AUTH_ISSUER`).

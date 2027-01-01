@@ -11,6 +11,8 @@ public final class ApiPaths {
     public static final String ANSWER_FEEDBACK = "/{id}/messages/{messageId}/feedback";
     public static final String FEEDBACK = "/api/v1/feedback";
     public static final String USAGE = "/api/v1/usage";
+    public static final String TRANSCRIPTIONS = "/api/v1/transcriptions";
+    public static final String TRANSCRIPTION_CONFIG = "/config";
 
     public static final String ACTUATOR_HEALTH_ROOT = "/actuator/health";
     public static final String ACTUATOR_HEALTH = "/actuator/health/**";

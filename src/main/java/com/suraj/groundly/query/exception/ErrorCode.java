@@ -13,7 +13,13 @@ public enum ErrorCode implements ApiErrorCode {
     CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Chat not found"),
     ANSWER_NOT_FOUND(HttpStatus.NOT_FOUND, "Answer not found"),
     NOT_AN_ANSWER(HttpStatus.BAD_REQUEST, "Only answers can be rated"),
-    QUESTION_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "Daily question limit reached");
+    QUESTION_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "Daily question limit reached"),
+    TRANSCRIPTION_DISABLED(HttpStatus.NOT_FOUND, "Speech to text is not turned on"),
+    AUDIO_TYPE_NOT_SUPPORTED(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "This kind of recording is not supported"),
+    AUDIO_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "The recording is too long"),
+    AUDIO_EMPTY(HttpStatus.BAD_REQUEST, "The recording is empty"),
+    TRANSCRIPTION_FAILED(HttpStatus.BAD_GATEWAY, "The recording could not be turned into text");
 
     private final HttpStatus status;
     private final String title;

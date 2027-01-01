@@ -83,6 +83,17 @@ app:
       max-candidates: ${RERANKER_MAX_CANDIDATES:40}
       request-timeout: ${RERANKER_REQUEST_TIMEOUT:PT10S}
       fail-open: ${RERANKER_FAIL_OPEN:true}
+  # Speech to text for spoken questions. The UI uses the browser's own recognition; turn this on
+  # for browsers without it, or for better Hindi, with any OpenAI-compatible
+  # /v1/audio/transcriptions server (faster-whisper-server, whisper.cpp, LocalAI).
+  transcription:
+    enabled: ${TRANSCRIPTION_ENABLED:false}
+    base-url: ${TRANSCRIPTION_BASE_URL:http://localhost:8000}
+    model: ${TRANSCRIPTION_MODEL:Systran/faster-whisper-small}
+    api-key: ${TRANSCRIPTION_API_KEY:}
+    request-timeout: ${TRANSCRIPTION_REQUEST_TIMEOUT:PT60S}
+    max-audio-size: ${TRANSCRIPTION_MAX_AUDIO_SIZE:10MB}
+    max-seconds: ${TRANSCRIPTION_MAX_SECONDS:120}
   llm:
     provider: ${LLM_PROVIDER:ollama}
     base-url: ${LLM_BASE_URL:http://localhost:11434}
@@ -162,6 +173,8 @@ resilience4j:
         base-config: default
       reranker:
         base-config: default
+      transcription:
+        base-config: default
       llm:
         base-config: default
         record-failure-predicate: com.suraj.groundly.query.platform.resilience.StreamStartFailure
@@ -178,6 +191,9 @@ resilience4j:
       embedding-search:
         base-config: default
       reranker:
+        base-config: default
+        max-attempts: 2
+      transcription:
         base-config: default
         max-attempts: 2
       llm:

@@ -168,6 +168,12 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `RERANKER_MAX_CANDIDATES` | `40` | Upper limit on chunks sent to the reranker |
 | `RERANKER_REQUEST_TIMEOUT` | `PT10S` | How long to wait for the reranker |
 | `RERANKER_FAIL_OPEN` | `true` | If the reranker fails, answer with the search order instead of failing the question |
+| `TRANSCRIPTION_ENABLED` | `false` | Turn spoken questions into text on the server (see [Speech to text](#speech-to-text)). Off, the UI uses the browser's own recognition |
+| `TRANSCRIPTION_BASE_URL` | `http://localhost:8000` | An OpenAI-compatible transcription server, without `/v1/...` |
+| `TRANSCRIPTION_MODEL` | `Systran/faster-whisper-small` | Model name that server expects |
+| `TRANSCRIPTION_API_KEY` | empty | Sent as a bearer token when set |
+| `TRANSCRIPTION_REQUEST_TIMEOUT` | `PT60S` | How long one transcription may take |
+| `TRANSCRIPTION_MAX_AUDIO_SIZE` / `TRANSCRIPTION_MAX_SECONDS` | `10MB` / `120` | Largest and longest recording accepted |
 | `LLM_PROVIDER` | `ollama` | LLM provider |
 | `LLM_BASE_URL` | `http://localhost:11434` | Ollama address |
 | `LLM_MODEL` | `llama3.1` | Chat model |
@@ -187,7 +193,7 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 
 ### Retries and circuit breakers
 
-Calls to the embedding service, the reranker and the model are retried on connection failures,
+Calls to the embedding service, the reranker, the transcription server and the model are retried on connection failures,
 timeouts and 5xx answers, with exponential backoff (`resilience4j.retry` in `application.yml`).
 The model is retried only when it fails before the first token, so an answer is never streamed
 twice. When half of the last 50 calls to a service fail, its circuit breaker opens for 30 seconds
@@ -400,7 +406,11 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `CONVERSATION_NOT_FOUND` | 404 | The chat does not exist or belongs to someone else |
 | `ANSWER_NOT_FOUND` | 404 | The answer is not in that chat |
 | `QUESTION_LIMIT_REACHED` | 429 | The person has asked all `QUESTION_DAILY_LIMIT` questions for today; `detail` says when they can ask again |
-| `EMBEDDING_SEARCH_FAILED`, `RERANK_FAILED`, `LLM_STREAM_FAILED` | 502 | That service kept failing after retries |
+| `TRANSCRIPTION_DISABLED` | 404 | A recording was sent while `TRANSCRIPTION_ENABLED` is off |
+| `AUDIO_EMPTY` | 400 | The recording had no bytes |
+| `AUDIO_TOO_LARGE` | 413 | The recording is bigger than `TRANSCRIPTION_MAX_AUDIO_SIZE` |
+| `AUDIO_TYPE_NOT_SUPPORTED` | 415 | The file is not WebM, Ogg, MP4, MP3 or WAV audio |
+| `EMBEDDING_SEARCH_FAILED`, `RERANK_FAILED`, `LLM_STREAM_FAILED`, `TRANSCRIPTION_FAILED` | 502 | That service kept failing after retries |
 | `DEPENDENCY_UNAVAILABLE` | 503 | A circuit breaker is open |
 
 Errors on `/api/v1/query/stream` are sent as `application/problem+json` too, even when the
@@ -417,6 +427,28 @@ request only accepts `text/event-stream`, so the caller can always read the reas
 A limit of `0` means the caller has none (an admin, a service, or anyone while login is off).
 Counts are kept per person and day in the `daily_usage` table, one atomic step per question, and
 counts older than a month are cleared.
+
+### Speech to text
+
+The UI turns spoken questions into text with the browser's own speech recognition. For browsers
+without it, or for better Hindi, turn on `TRANSCRIPTION_ENABLED` and point
+`TRANSCRIPTION_BASE_URL` at any server with an OpenAI-compatible `/v1/audio/transcriptions`
+endpoint (faster-whisper-server, whisper.cpp's server, LocalAI).
+
+`GET /api/v1/transcriptions/config` tells the UI whether it is on:
+
+```json
+{ "enabled": true, "maxSeconds": 120, "maxBytes": 10485760 }
+```
+
+`POST /api/v1/transcriptions` takes a multipart form with the recording as `audio` and, optionally,
+the browser's language as `language` (`hi-IN` is sent on as `hi`), and returns the text:
+
+```bash
+curl -s http://localhost:8083/api/v1/transcriptions -H "Authorization: Bearer $TOKEN" \
+  -F "audio=@question.webm;type=audio/webm" -F language=hi-IN
+# {"text":"किराया हर महीने कब तक जमा करना होता है?"}
+```
 
 Send `X-Correlation-Id` to follow one question through the logs of every service; the service
 makes one up when it is missing and returns it in the response.

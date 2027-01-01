@@ -6,6 +6,7 @@ import com.suraj.groundly.query.dto.ConversationMessageResponse;
 import com.suraj.groundly.query.dto.ConversationSummary;
 import com.suraj.groundly.query.dto.FeedbackRating;
 import com.suraj.groundly.query.dto.QueryHistoryMessage;
+import com.suraj.groundly.query.dto.SharedMessage;
 import com.suraj.groundly.query.dto.SourceChunk;
 import com.suraj.groundly.query.entity.AnswerFeedback;
 import com.suraj.groundly.query.entity.Conversation;
@@ -67,6 +68,20 @@ public class ConversationStore {
         conversation.setCreatedAt(now);
         conversation.setUpdatedAt(now);
         return summary(conversations.save(conversation));
+    }
+
+    /**
+     * Starts a chat for the owner holding copies of the given messages, in order, so they can carry
+     * on a chat someone shared with them.
+     */
+    @Transactional
+    public ConversationSummary copy(String ownerId, String title, List<SharedMessage> copied) {
+        ConversationSummary created = create(ownerId, title);
+        Conversation conversation = owned(ownerId, created.id());
+        for (SharedMessage message : copied) {
+            append(conversation, message.role(), message.content(), message.sources());
+        }
+        return summary(conversation);
     }
 
     @Transactional(readOnly = true)

@@ -14,6 +14,8 @@ public interface ConversationMessageRepository extends JpaRepository<Conversatio
 
     List<ConversationMessage> findByConversationIdOrderByPositionAsc(UUID conversationId);
 
+    long countByConversationId(UUID conversationId);
+
     Optional<ConversationMessage> findByIdAndConversationId(UUID id, UUID conversationId);
 
     Optional<ConversationMessage> findByConversationIdAndPosition(

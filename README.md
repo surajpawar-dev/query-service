@@ -379,6 +379,26 @@ follow-ups were rewritten.
 Health and metrics: `/actuator/health`, `/actuator/info`, `/actuator/prometheus`. API docs:
 `/swagger-ui.html`.
 
+### Sharing a chat
+
+The owner of a chat can make a read-only link to it. The link holds a copy of the chat as it was
+when it was shared, so questions asked afterwards stay private until the owner updates the link.
+
+| Method and path | What it does |
+|---|---|
+| `POST /api/v1/conversations/{id}/share` | Makes the link, or updates it to show the chat as it is now. Body: `{"audience": "ANYONE"}` or `"SIGNED_IN"` |
+| `GET /api/v1/conversations/{id}/share` | The chat's link. `chatMessages` above `sharedMessages` means the link is behind |
+| `GET /api/v1/shares` | All of the caller's links, for a "manage shared links" page |
+| `PATCH /api/v1/shares/{token}` | Changes who can open the link, without taking a new copy |
+| `DELETE /api/v1/shares/{token}` | Removes the link |
+| `GET /api/v1/shared/{token}` | Opens a link. No sign-in needed for `ANYONE`; `SIGNED_IN` needs a valid token |
+| `POST /api/v1/shared/{token}/continue` | Copies the shared chat into the caller's own chats. Needs a sign-in |
+
+What a link shows: the title, the questions and answers, and for each source only the quoted
+passage, the file name and the page. Document and passage ids are replaced by stand-ins that
+open nothing, and nothing names the owner. Tokens are 192 random bits. Deleting the chat
+removes its link.
+
 ### Errors
 
 Every error is an RFC 7807 problem (`application/problem+json`) with a stable `code`:
@@ -406,6 +426,9 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `CONVERSATION_NOT_FOUND` | 404 | The chat does not exist or belongs to someone else |
 | `ANSWER_NOT_FOUND` | 404 | The answer is not in that chat |
 | `QUESTION_LIMIT_REACHED` | 429 | The person has asked all `QUESTION_DAILY_LIMIT` questions for today; `detail` says when they can ask again |
+| `SHARE_NOT_FOUND` | 404 | The share link does not exist or was removed |
+| `SHARE_SIGN_IN_REQUIRED` | 401 | The link is for signed-in people only |
+| `NOTHING_TO_SHARE` | 400 | The chat has no messages yet |
 | `TRANSCRIPTION_DISABLED` | 404 | A recording was sent while `TRANSCRIPTION_ENABLED` is off |
 | `AUDIO_EMPTY` | 400 | The recording had no bytes |
 | `AUDIO_TOO_LARGE` | 413 | The recording is bigger than `TRANSCRIPTION_MAX_AUDIO_SIZE` |

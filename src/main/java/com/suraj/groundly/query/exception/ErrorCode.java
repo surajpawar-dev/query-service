@@ -14,6 +14,9 @@ public enum ErrorCode implements ApiErrorCode {
     ANSWER_NOT_FOUND(HttpStatus.NOT_FOUND, "Answer not found"),
     NOT_AN_ANSWER(HttpStatus.BAD_REQUEST, "Only answers can be rated"),
     QUESTION_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "Daily question limit reached"),
+    SHARE_NOT_FOUND(HttpStatus.NOT_FOUND, "This shared chat does not exist or was removed"),
+    SHARE_SIGN_IN_REQUIRED(HttpStatus.UNAUTHORIZED, "Sign in to see this shared chat"),
+    NOTHING_TO_SHARE(HttpStatus.BAD_REQUEST, "The chat has no messages to share"),
     TRANSCRIPTION_DISABLED(HttpStatus.NOT_FOUND, "Speech to text is not turned on"),
     AUDIO_TYPE_NOT_SUPPORTED(
             HttpStatus.UNSUPPORTED_MEDIA_TYPE, "This kind of recording is not supported"),

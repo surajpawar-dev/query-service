@@ -23,7 +23,7 @@ public class PlatformWebConfig {
     private static final String BEARER_SCHEME = "bearerAuth";
     private static final String ALL_PATHS = "/**";
     private static final List<String> DEFAULT_METHODS =
-            List.of("GET", "POST", "PUT", "DELETE", "OPTIONS");
+            List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     private static final List<String> DEFAULT_HEADERS =
             List.of(
                     HttpHeaders.AUTHORIZATION,

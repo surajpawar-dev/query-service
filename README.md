@@ -453,6 +453,34 @@ closest one. With no sentences every answer from the document counts. Saved answ
 once per question. Affected answers come first, then newest; at most 50 of each kind. Each person
 sees only their own answers.
 
+### Answer watch
+
+A person can watch a question. Groundly answers it once, then asks it again when the documents
+may have changed, and keeps the answer before next to the new one when the words change.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/v1/watches` | Your watched questions, changed and unseen ones first |
+| `POST /api/v1/watches` | Body `{"question": "...", "mode": "ALL_DOCUMENTS", "documentIds": []}`. Answers the question and starts watching it (201) |
+| `POST /api/v1/watches/check?force=false` | Asks your watched questions again. Without `force`, only the ones not checked in the last `recheck-after` |
+| `POST /api/v1/watches/{id}/seen` | Marks a changed answer as seen; the answer before stays for reference |
+| `DELETE /api/v1/watches/{id}` | Stops watching (204) |
+
+A check first runs only the search. When the passages it finds are the same as last time, nothing
+more happens, so a check is cheap. When they differ, the question is answered again; a change is
+recorded only when the answer's words differ, ignoring case, spacing and citation numbers. A
+question the documents did not cover changes as soon as an upload covers it. `/check` returns
+`{"watches": [...], "checked": 2, "changed": 1}`, where `changed` counts answers with a change not
+yet seen. Each person sees only their own watches; a watch that belongs to someone else is a 404.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `ANSWER_WATCHES_PER_PERSON` | `25` | Most questions one person can watch; one more is a 409 `WATCH_LIMIT_REACHED` |
+| `ANSWER_WATCHES_RECHECK_AFTER` | `PT2M` | How long before an unforced check asks a question again |
+
+The metric `query.watches.checked` counts checks by `outcome`: `same`, `refreshed` (new passages,
+same answer), `changed` and `failed`. A failed check keeps the last answer.
+
 ### Sharing a chat
 
 The owner of a chat can make a read-only link to it. The link holds a copy of the chat as it was

@@ -1,5 +1,6 @@
 package com.suraj.groundly.query;
 
+import com.suraj.groundly.query.config.AnswerWatchProperties;
 import com.suraj.groundly.query.config.ConversationProperties;
 import com.suraj.groundly.query.config.EmbeddingServiceProperties;
 import com.suraj.groundly.query.config.HttpClientProperties;
@@ -17,6 +18,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 
 @SpringBootApplication
 @EnableConfigurationProperties({
+    AnswerWatchProperties.class,
     HttpClientProperties.class,
     EmbeddingServiceProperties.class,
     LlmProperties.class,

@@ -23,7 +23,9 @@ public enum ErrorCode implements ApiErrorCode {
     AUDIO_EMPTY(HttpStatus.BAD_REQUEST, "The recording is empty"),
     TRANSCRIPTION_FAILED(HttpStatus.BAD_GATEWAY, "The recording could not be turned into text"),
     NOTHING_TO_CHECK(HttpStatus.BAD_REQUEST, "There is nothing to check"),
-    TOO_MANY_CLAIMS(HttpStatus.BAD_REQUEST, "The text has too many sentences to check at once");
+    TOO_MANY_CLAIMS(HttpStatus.BAD_REQUEST, "The text has too many sentences to check at once"),
+    WATCH_NOT_FOUND(HttpStatus.NOT_FOUND, "Watched question not found"),
+    WATCH_LIMIT_REACHED(HttpStatus.CONFLICT, "You are watching as many questions as you can");
 
     private final HttpStatus status;
     private final String title;

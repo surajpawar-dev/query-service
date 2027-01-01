@@ -95,6 +95,28 @@ public class QueryOrchestrationService {
                                                                 : notInDocuments()));
     }
 
+    /**
+     * The passages a question would be answered from, with no answer written: empty when the
+     * documents hold nothing on it. Used to tell whether an answer would change.
+     */
+    public Mono<List<SourceChunk>> findSources(QueryRequest request) {
+        validateQuestionLength(request);
+        int topK =
+                request.topK() == null ? embeddingServiceProperties.defaultTopK() : request.topK();
+        return questionRewriter
+                .searchQuery(request.question(), request.history())
+                .flatMap(
+                        searchQuery ->
+                                search(request, searchQuery, topK)
+                                        .map(
+                                                found ->
+                                                        groundingScorer.matches(
+                                                                        searchQuery.question(),
+                                                                        found)
+                                                                ? found
+                                                                : List.<SourceChunk>of()));
+    }
+
     private Flux<QueryStreamEvent> answer(
             QueryRequest request, List<SourceChunk> found, boolean includeSources) {
         return Flux.defer(() -> answerFrom(request, Citations.number(found), includeSources));

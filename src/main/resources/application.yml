@@ -62,6 +62,11 @@ app:
     saved-answers:
       enabled: ${SAVED_ANSWERS_ENABLED:true}
       time-to-live: ${SAVED_ANSWERS_TIME_TO_LIVE:PT6H}
+    # Questions a person watches are looked at again while they use the app, at most this often,
+    # and answered again when the passages behind them change.
+    watches:
+      max-per-person: ${ANSWER_WATCHES_PER_PERSON:25}
+      recheck-after: ${ANSWER_WATCHES_RECHECK_AFTER:PT2M}
   # Questions one signed-in person may ask each day. 0 turns the limit off. Admins and services
   # have no limit.
   usage:

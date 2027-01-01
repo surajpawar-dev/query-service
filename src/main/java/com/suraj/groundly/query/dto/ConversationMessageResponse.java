@@ -11,4 +11,5 @@ public record ConversationMessageResponse(
         String content,
         List<SourceChunk> sources,
         Instant createdAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) FeedbackRating feedback) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL) FeedbackRating feedback,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Grounding grounding) {}

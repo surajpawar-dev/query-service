@@ -176,7 +176,11 @@ public class SharedChatStore {
                         ? null
                         : message.getSources().stream().map(s -> redact(s, salt)).toList();
         return new SharedMessage(
-                message.getRole(), message.getContent(), sources, message.getCreatedAt());
+                message.getRole(),
+                message.getContent(),
+                sources,
+                message.getCreatedAt(),
+                message.getGrounding());
     }
 
     /**

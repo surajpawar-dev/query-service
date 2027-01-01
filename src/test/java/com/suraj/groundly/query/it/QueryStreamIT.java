@@ -189,23 +189,19 @@ class QueryStreamIT extends PostgresSupport {
     }
 
     @Test
-    void noMatchingChunksIsANotFound() {
+    void noMatchingChunksGetAnHonestAnswerInsteadOfAnError() {
         EMBEDDING.reply(
                 "/api/v1/embeddings/search",
                 200,
                 "application/json",
                 "{\"mode\":\"HYBRID\",\"matches\":[]}");
 
-        client.post()
-                .uri("/api/v1/query/stream")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("question", "Anything?", "mode", "ALL_DOCUMENTS"))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody()
-                .jsonPath("$.code")
-                .isEqualTo("NO_CONTEXT_FOUND");
+        List<ServerSentEvent<String>> events =
+                ask(Map.of("question", "Anything?", "mode", "ALL_DOCUMENTS"));
+
+        assertThat(events).extracting(ServerSentEvent::event).containsExactly("token", "done");
+        assertThat(events.get(0).data()).contains("couldn't find this in your documents");
+        assertThat(events.get(1).data()).contains("\"level\":\"NOT_FOUND\"");
     }
 
     @Test

@@ -62,7 +62,8 @@ public class ConversationalQueryService {
                         return Mono.just(event);
                     }
                     return conversations
-                            .recordAnswer(conversationId, answer.toString(), sources)
+                            .recordAnswer(
+                                    conversationId, answer.toString(), sources, event.grounding())
                             .map(messageId -> event.savedTo(conversationId, messageId));
                 });
     }

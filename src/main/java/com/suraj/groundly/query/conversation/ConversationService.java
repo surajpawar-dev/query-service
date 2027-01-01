@@ -3,6 +3,7 @@ package com.suraj.groundly.query.conversation;
 import com.suraj.groundly.query.dto.ConversationDetail;
 import com.suraj.groundly.query.dto.ConversationSearchHit;
 import com.suraj.groundly.query.dto.ConversationSummary;
+import com.suraj.groundly.query.dto.Grounding;
 import com.suraj.groundly.query.dto.PageResponse;
 import com.suraj.groundly.query.dto.QueryHistoryMessage;
 import com.suraj.groundly.query.dto.SourceChunk;
@@ -70,8 +71,13 @@ public class ConversationService {
         return asOwner(owner -> () -> store.recordQuestion(owner, conversationId, question));
     }
 
-    public Mono<UUID> recordAnswer(UUID conversationId, String answer, List<SourceChunk> sources) {
-        return asOwner(owner -> () -> store.recordAnswer(owner, conversationId, answer, sources));
+    public Mono<UUID> recordAnswer(
+            UUID conversationId, String answer, List<SourceChunk> sources, Grounding grounding) {
+        return asOwner(
+                owner ->
+                        () ->
+                                store.recordAnswer(
+                                        owner, conversationId, answer, sources, grounding));
     }
 
     private <T> Mono<T> asOwner(Function<String, Callable<T>> call) {

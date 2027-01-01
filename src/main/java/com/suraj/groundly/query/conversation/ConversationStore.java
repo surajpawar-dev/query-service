@@ -5,6 +5,7 @@ import com.suraj.groundly.query.dto.ConversationDetail;
 import com.suraj.groundly.query.dto.ConversationMessageResponse;
 import com.suraj.groundly.query.dto.ConversationSummary;
 import com.suraj.groundly.query.dto.FeedbackRating;
+import com.suraj.groundly.query.dto.Grounding;
 import com.suraj.groundly.query.dto.QueryHistoryMessage;
 import com.suraj.groundly.query.dto.SharedMessage;
 import com.suraj.groundly.query.dto.SourceChunk;
@@ -79,7 +80,12 @@ public class ConversationStore {
         ConversationSummary created = create(ownerId, title);
         Conversation conversation = owned(ownerId, created.id());
         for (SharedMessage message : copied) {
-            append(conversation, message.role(), message.content(), message.sources());
+            append(
+                    conversation,
+                    message.role(),
+                    message.content(),
+                    message.sources(),
+                    message.grounding());
         }
         return summary(conversation);
     }
@@ -125,26 +131,37 @@ public class ConversationStore {
                         .lockOwned(conversationId, ownerId)
                         .orElseThrow(() -> new ConversationNotFoundException(conversationId));
         List<QueryHistoryMessage> history = recentHistory(conversationId);
-        append(conversation, USER, question, null);
+        append(conversation, USER, question, null, null);
         if (NEW_CHAT_TITLE.equals(conversation.getTitle())) {
             conversation.setTitle(autoTitle(question));
         }
         return history;
     }
 
-    /** Saves an answer and its sources after the question, and returns the answer's id. */
+    /**
+     * Saves an answer, its sources and how well they back it after the question, and returns the
+     * answer's id.
+     */
     @Transactional
     public UUID recordAnswer(
-            String ownerId, UUID conversationId, String answer, List<SourceChunk> sources) {
+            String ownerId,
+            UUID conversationId,
+            String answer,
+            List<SourceChunk> sources,
+            Grounding grounding) {
         Conversation conversation =
                 conversations
                         .lockOwned(conversationId, ownerId)
                         .orElseThrow(() -> new ConversationNotFoundException(conversationId));
-        return append(conversation, ASSISTANT, answer, sources);
+        return append(conversation, ASSISTANT, answer, sources, grounding);
     }
 
     private UUID append(
-            Conversation conversation, String role, String content, List<SourceChunk> sources) {
+            Conversation conversation,
+            String role,
+            String content,
+            List<SourceChunk> sources,
+            Grounding grounding) {
         Instant now = clock.instant();
         ConversationMessage message = new ConversationMessage();
         message.setId(UUID.randomUUID());
@@ -153,6 +170,7 @@ public class ConversationStore {
         message.setRole(role);
         message.setContent(content);
         message.setSources(sources == null || sources.isEmpty() ? null : List.copyOf(sources));
+        message.setGrounding(grounding);
         message.setCreatedAt(now);
         messages.save(message);
         conversation.setUpdatedAt(now);
@@ -227,6 +245,7 @@ public class ConversationStore {
                 message.getContent(),
                 message.getSources() == null ? List.of() : message.getSources(),
                 message.getCreatedAt(),
-                feedback);
+                feedback,
+                message.getGrounding());
     }
 }

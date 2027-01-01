@@ -7,12 +7,14 @@ import com.suraj.groundly.query.config.EmbeddingServiceProperties;
 import com.suraj.groundly.query.config.QueryProperties;
 import com.suraj.groundly.query.config.RetrievalProperties;
 import com.suraj.groundly.query.dto.EmbeddingSearchRequest;
+import com.suraj.groundly.query.dto.Grounding;
 import com.suraj.groundly.query.dto.QueryMode;
 import com.suraj.groundly.query.dto.QueryRequest;
 import com.suraj.groundly.query.dto.QueryStreamEvent;
 import com.suraj.groundly.query.dto.SourceChunk;
 import com.suraj.groundly.query.exception.ErrorCode;
 import com.suraj.groundly.query.exception.QueryException;
+import com.suraj.groundly.query.grounding.GroundingScorer;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,11 @@ public class QueryOrchestrationService {
 
     private static final String QUESTION_TOO_LONG = "The question can have at most %d characters";
 
+    /** The answer given when nothing in the documents matches, in place of a guess. */
+    public static final String NOT_IN_DOCUMENTS =
+            "I couldn't find this in your documents, so I won't guess. Try other words, pick more"
+                    + " documents, or upload the file that covers it.";
+
     private final EmbeddingSearchClient embeddingSearchClient;
     private final LlmClient llmClient;
     private final PromptBuilder promptBuilder;
@@ -32,6 +39,7 @@ public class QueryOrchestrationService {
     private final RetrievalProperties retrievalProperties;
     private final Reranker reranker;
     private final QuestionRewriter questionRewriter;
+    private final GroundingScorer groundingScorer;
 
     public QueryOrchestrationService(
             EmbeddingSearchClient embeddingSearchClient,
@@ -41,7 +49,8 @@ public class QueryOrchestrationService {
             QueryProperties queryProperties,
             RetrievalProperties retrievalProperties,
             Reranker reranker,
-            QuestionRewriter questionRewriter) {
+            QuestionRewriter questionRewriter,
+            GroundingScorer groundingScorer) {
         this.embeddingSearchClient = embeddingSearchClient;
         this.llmClient = llmClient;
         this.promptBuilder = promptBuilder;
@@ -50,6 +59,7 @@ public class QueryOrchestrationService {
         this.retrievalProperties = retrievalProperties;
         this.reranker = reranker;
         this.questionRewriter = questionRewriter;
+        this.groundingScorer = groundingScorer;
     }
 
     public Flux<QueryStreamEvent> stream(QueryRequest request) {
@@ -70,26 +80,52 @@ public class QueryOrchestrationService {
 
         return questionRewriter
                 .searchQuery(request.question(), request.history())
-                .flatMap(searchQuery -> search(request, searchQuery, topK))
                 .flatMapMany(
-                        found -> {
-                            if (found.isEmpty()) {
-                                return Flux.error(new QueryException(ErrorCode.NO_CONTEXT_FOUND));
-                            }
-                            List<SourceChunk> sources = Citations.number(found);
-                            String prompt = promptBuilder.build(request, sources);
-                            Flux<QueryStreamEvent> answerEvents =
-                                    llmClient
-                                            .streamGroundedAnswer(prompt)
-                                            .map(QueryStreamEvent::token);
-                            Flux<QueryStreamEvent> sourceEvents =
-                                    includeSources
-                                            ? Flux.just(QueryStreamEvent.sources(sources))
-                                            : Flux.empty();
-                            return answerEvents
-                                    .concatWith(sourceEvents)
-                                    .concatWithValues(QueryStreamEvent.done());
-                        });
+                        searchQuery ->
+                                search(request, searchQuery, topK)
+                                        .flatMapMany(
+                                                found ->
+                                                        groundingScorer.matches(
+                                                                        searchQuery.question(),
+                                                                        found)
+                                                                ? answer(
+                                                                        request,
+                                                                        found,
+                                                                        includeSources)
+                                                                : notInDocuments()));
+    }
+
+    private Flux<QueryStreamEvent> answer(
+            QueryRequest request, List<SourceChunk> found, boolean includeSources) {
+        return Flux.defer(() -> answerFrom(request, Citations.number(found), includeSources));
+    }
+
+    private Flux<QueryStreamEvent> answerFrom(
+            QueryRequest request, List<SourceChunk> sources, boolean includeSources) {
+        String prompt = promptBuilder.build(request, sources);
+        StringBuilder answer = new StringBuilder();
+        Flux<QueryStreamEvent> answerEvents =
+                llmClient
+                        .streamGroundedAnswer(prompt)
+                        .doOnNext(answer::append)
+                        .map(QueryStreamEvent::token);
+        Flux<QueryStreamEvent> sourceEvents =
+                includeSources ? Flux.just(QueryStreamEvent.sources(sources)) : Flux.empty();
+        return answerEvents
+                .concatWith(sourceEvents)
+                .concatWith(
+                        Mono.fromSupplier(
+                                () ->
+                                        QueryStreamEvent.done(
+                                                groundingScorer.score(
+                                                        answer.toString(), sources))));
+    }
+
+    /** An honest answer, in place of a guess, when the documents hold nothing on the question. */
+    private static Flux<QueryStreamEvent> notInDocuments() {
+        return Flux.just(
+                QueryStreamEvent.token(NOT_IN_DOCUMENTS),
+                QueryStreamEvent.done(Grounding.notFound()));
     }
 
     private Mono<List<SourceChunk>> search(QueryRequest request, SearchQuery query, int topK) {

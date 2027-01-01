@@ -41,7 +41,7 @@ public class PromptBuilder {
 
                 Rules:
                 - Answer only from the context.
-                - If the context is not enough, say you do not have enough information.
+                - If the context is not enough, say it is not in the documents. Do not guess.
                 - Keep the answer direct and useful.
                 - After each statement, put the number of the source it comes from in square \
                 brackets, such as [1] or [1][3]. Use only the numbers given in the context.

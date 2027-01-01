@@ -9,6 +9,7 @@ import com.suraj.groundly.query.dto.QueryRequest;
 import com.suraj.groundly.query.dto.QueryStreamEvent;
 import com.suraj.groundly.query.dto.SourceChunk;
 import com.suraj.groundly.query.entity.SavedAnswer;
+import com.suraj.groundly.query.grounding.GroundingScorer;
 import com.suraj.groundly.query.service.QueryOrchestrationService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ public class SavedAnswerService {
     private final SavedAnswerProperties properties;
     private final EmbeddingServiceProperties embeddingProperties;
     private final QueryProperties queryProperties;
+    private final GroundingScorer groundingScorer;
 
     public SavedAnswerService(
             QueryOrchestrationService orchestration,
@@ -53,7 +55,8 @@ public class SavedAnswerService {
             MeterRegistry meterRegistry,
             SavedAnswerProperties properties,
             EmbeddingServiceProperties embeddingProperties,
-            QueryProperties queryProperties) {
+            QueryProperties queryProperties,
+            GroundingScorer groundingScorer) {
         this.orchestration = orchestration;
         this.store = store;
         this.currentUser = currentUser;
@@ -62,6 +65,7 @@ public class SavedAnswerService {
         this.properties = properties;
         this.embeddingProperties = embeddingProperties;
         this.queryProperties = queryProperties;
+        this.groundingScorer = groundingScorer;
     }
 
     public Flux<QueryStreamEvent> stream(QueryRequest request) {
@@ -103,7 +107,10 @@ public class SavedAnswerService {
                 sources.isEmpty() ? Flux.empty() : Flux.just(QueryStreamEvent.sources(sources));
         return Flux.just(QueryStreamEvent.token(saved.getAnswer()))
                 .concatWith(sourceEvents)
-                .concatWithValues(QueryStreamEvent.repeated(saved.getCreatedAt()));
+                .concatWithValues(
+                        QueryStreamEvent.repeated(
+                                saved.getCreatedAt(),
+                                groundingScorer.score(saved.getAnswer(), sources)));
     }
 
     private Flux<QueryStreamEvent> answerAndKeep(
@@ -116,7 +123,9 @@ public class SavedAnswerService {
                             .concatMap(
                                     event -> {
                                         collect(event, answer, sources);
-                                        if (!event.isDone() || answer.isEmpty()) {
+                                        if (!event.isDone()
+                                                || answer.isEmpty()
+                                                || event.notInDocuments()) {
                                             return Mono.just(event);
                                         }
                                         return keep(owner, key, request, answer, sources)

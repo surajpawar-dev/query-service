@@ -1,5 +1,6 @@
 package com.suraj.groundly.query.entity;
 
+import com.suraj.groundly.query.dto.Grounding;
 import com.suraj.groundly.query.dto.SourceChunk;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,6 +37,10 @@ public class ConversationMessage {
 
     @JdbcTypeCode(SqlTypes.JSON)
     private List<SourceChunk> sources;
+
+    /** For an answer from the documents, how well they back it. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private Grounding grounding;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

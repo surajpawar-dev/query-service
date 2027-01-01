@@ -6,7 +6,6 @@ import org.springframework.http.HttpStatus;
 /** Errors the query service returns, with their status and a short title. */
 public enum ErrorCode implements ApiErrorCode {
     QUESTION_TOO_LONG(HttpStatus.BAD_REQUEST, "The question is too long"),
-    NO_CONTEXT_FOUND(HttpStatus.NOT_FOUND, "No relevant context was found for the question"),
     EMBEDDING_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "Searching the documents failed"),
     RERANK_FAILED(HttpStatus.BAD_GATEWAY, "Ranking the search results failed"),
     LLM_STREAM_FAILED(HttpStatus.BAD_GATEWAY, "The language model did not answer"),

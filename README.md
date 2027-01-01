@@ -326,11 +326,32 @@ event:sources
 data:{"type":"sources","content":null,"sources":[{"documentId":"…","chunkId":"…","content":"…","score":0.92}]}
 
 event:done
-data:{"type":"done","content":null,"sources":null}
+data:{"type":"done","content":null,"sources":null,"grounding":{"score":86,"level":"STRONG","supportedSentences":3,"checkedSentences":3,"unsupported":[]}}
 ```
 
 When the question belongs to a saved chat, the `done` event also carries `conversationId` and
 the saved answer's `messageId`.
+
+### Grounding score
+
+Every answer from the documents ends with a `grounding` block that says how well the documents
+back it. Each sentence of the answer is matched against the passages it was given; a sentence
+counts as backed when most of its words are found in one passage. The score is 0 to 100:
+
+| Level | Score | Meaning |
+| --- | --- | --- |
+| `STRONG` | 70 and up | Nearly every sentence is in the documents |
+| `PARTIAL` | 45 to 69 | Some sentences go beyond them; `unsupported` lists up to three |
+| `WEAK` | below 45 | Most of the answer is not in the documents |
+| `NOT_FOUND` | 0 | Nothing in the documents is about the question |
+| `NOT_CHECKED` | none | The answer is too short, or in another script than the documents |
+
+Before the model is asked, the found passages must share at least one content word with the
+question. A search always returns its closest passages, even unrelated ones, so when none match
+the answer is a plain "I couldn't find this in your documents" with level `NOT_FOUND`, instead of
+a guess. That answer is not kept for repeat questions, so a later upload can answer it. The check
+runs on text alone: no extra model call, and the same answer always gets the same score. Saved
+chats and shared links keep the score with each answer. General AI answers have none.
 
 ### Repeat questions
 
@@ -405,12 +426,12 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 
 ```json
 {
-  "type": "urn:groundly:problem:no-context-found",
-  "title": "No relevant context was found for the question",
-  "status": 404,
-  "detail": "No relevant context was found for the question",
+  "type": "urn:groundly:problem:question-too-long",
+  "title": "The question is too long",
+  "status": 400,
+  "detail": "The question can have at most 2000 characters",
   "instance": "/api/v1/query/stream",
-  "code": "NO_CONTEXT_FOUND",
+  "code": "QUESTION_TOO_LONG",
   "correlationId": "4f1c…",
   "timestamp": "2026-12-31T10:00:00Z"
 }
@@ -422,7 +443,6 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `QUESTION_TOO_LONG` | 400 | The question is longer than `QUERY_MAX_QUESTION_LENGTH` |
 | `UNAUTHORIZED` | 401 | Login is on and the token is missing or invalid |
 | `NOT_AN_ANSWER` | 400 | A rating was sent for a question, not an answer |
-| `NO_CONTEXT_FOUND` | 404 | Nothing in the documents matched |
 | `CONVERSATION_NOT_FOUND` | 404 | The chat does not exist or belongs to someone else |
 | `ANSWER_NOT_FOUND` | 404 | The answer is not in that chat |
 | `QUESTION_LIMIT_REACHED` | 429 | The person has asked all `QUESTION_DAILY_LIMIT` questions for today; `detail` says when they can ask again |

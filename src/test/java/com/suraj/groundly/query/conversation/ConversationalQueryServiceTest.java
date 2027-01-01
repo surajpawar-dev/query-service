@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.suraj.groundly.query.dto.Grounding;
+import com.suraj.groundly.query.dto.GroundingLevel;
 import com.suraj.groundly.query.dto.QueryRequest;
 import com.suraj.groundly.query.dto.QueryStreamEvent;
 import com.suraj.groundly.query.savedanswer.SavedAnswerService;
@@ -54,11 +56,14 @@ class ConversationalQueryServiceTest {
         StepVerifier.create(service.stream(request))
                 .expectNext(QueryStreamEvent.token("Be"))
                 .verifyError(IllegalStateException.class);
-        verify(conversations, never()).recordAnswer(any(), anyString(), anyList());
+        verify(conversations, never()).recordAnswer(any(), anyString(), anyList(), any());
     }
 
+    private static final Grounding GROUNDING =
+            new Grounding(88, GroundingLevel.STRONG, 1, 1, List.of());
+
     @Test
-    void aRepeatedAnswerSavedToAChatKeepsWhenItWasFirstGiven() {
+    void aRepeatedAnswerSavedToAChatKeepsWhenItWasFirstGivenAndItsScore() {
         UUID chat = UUID.randomUUID();
         UUID message = UUID.randomUUID();
         Instant first = Instant.parse("2026-12-31T09:00:00Z");
@@ -68,13 +73,14 @@ class ConversationalQueryServiceTest {
                 .thenReturn(
                         Flux.just(
                                 QueryStreamEvent.token("Because."),
-                                QueryStreamEvent.repeated(first)));
-        when(conversations.recordAnswer(chat, "Because.", List.of()))
+                                QueryStreamEvent.repeated(first, GROUNDING)));
+        when(conversations.recordAnswer(chat, "Because.", List.of(), GROUNDING))
                 .thenReturn(Mono.just(message));
 
         StepVerifier.create(service.stream(request))
                 .expectNext(QueryStreamEvent.token("Because."))
-                .expectNext(new QueryStreamEvent("done", null, null, chat, message, first))
+                .expectNext(
+                        new QueryStreamEvent("done", null, null, chat, message, first, GROUNDING))
                 .verifyComplete();
     }
 

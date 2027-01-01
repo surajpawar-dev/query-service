@@ -16,12 +16,14 @@ import com.suraj.groundly.query.config.EmbeddingServiceProperties;
 import com.suraj.groundly.query.config.QueryProperties;
 import com.suraj.groundly.query.config.SavedAnswerProperties;
 import com.suraj.groundly.query.conversation.CurrentUser;
+import com.suraj.groundly.query.dto.Grounding;
 import com.suraj.groundly.query.dto.QueryHistoryMessage;
 import com.suraj.groundly.query.dto.QueryMode;
 import com.suraj.groundly.query.dto.QueryRequest;
 import com.suraj.groundly.query.dto.QueryStreamEvent;
 import com.suraj.groundly.query.dto.SourceChunk;
 import com.suraj.groundly.query.entity.SavedAnswer;
+import com.suraj.groundly.query.grounding.GroundingScorer;
 import com.suraj.groundly.query.service.QueryOrchestrationService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -45,6 +47,8 @@ class SavedAnswerServiceTest {
     private static final SavedAnswerKey KEY =
             SavedAnswerKey.of(QUESTION, QueryMode.ALL_DOCUMENTS, 5, true, null);
 
+    private static final GroundingScorer SCORER = new GroundingScorer();
+
     private final QueryOrchestrationService orchestration = mock(QueryOrchestrationService.class);
     private final SavedAnswerStore store = mock(SavedAnswerStore.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
@@ -60,7 +64,8 @@ class SavedAnswerServiceTest {
                 meters,
                 new SavedAnswerProperties(enabled, Duration.ofHours(6)),
                 new EmbeddingServiceProperties("http://localhost:8082", 5, Duration.ofSeconds(5)),
-                new QueryProperties(2000, true));
+                new QueryProperties(2000, true),
+                SCORER);
     }
 
     @Test
@@ -70,7 +75,9 @@ class SavedAnswerServiceTest {
         StepVerifier.create(service(true).stream(request(QUESTION, null, null)))
                 .expectNext(QueryStreamEvent.token("On Friday."))
                 .expectNext(QueryStreamEvent.sources(List.of(SOURCE)))
-                .expectNext(QueryStreamEvent.repeated(FIRST))
+                .expectNext(
+                        QueryStreamEvent.repeated(
+                                FIRST, SCORER.score("On Friday.", List.of(SOURCE))))
                 .verifyComplete();
         verifyNoInteractions(orchestration);
         assertThat(counted(SavedAnswerService.HIT)).isEqualTo(1);
@@ -82,7 +89,7 @@ class SavedAnswerServiceTest {
 
         StepVerifier.create(service(true).stream(request(QUESTION, null, null)))
                 .expectNext(QueryStreamEvent.token("On Friday."))
-                .expectNext(QueryStreamEvent.repeated(FIRST))
+                .expectNext(QueryStreamEvent.repeated(FIRST, null))
                 .verifyComplete();
     }
 
@@ -99,6 +106,21 @@ class SavedAnswerServiceTest {
                 .verifyComplete();
         verify(store).save("asha", KEY, QUESTION, "On Friday.", List.of(SOURCE));
         assertThat(counted(SavedAnswerService.MISS)).isEqualTo(1);
+    }
+
+    @Test
+    void anAnswerThatIsNotInTheDocumentsIsNotKeptSoANewUploadCanAnswerIt() {
+        when(store.find("asha", KEY)).thenReturn(Optional.empty());
+        when(orchestration.stream(any()))
+                .thenReturn(
+                        Flux.just(
+                                QueryStreamEvent.token("Not in your documents."),
+                                QueryStreamEvent.done(Grounding.notFound())));
+
+        StepVerifier.create(service(true).stream(request(QUESTION, null, null)))
+                .expectNextCount(2)
+                .verifyComplete();
+        verify(store, never()).save(anyString(), any(), anyString(), anyString(), anyList());
     }
 
     @Test

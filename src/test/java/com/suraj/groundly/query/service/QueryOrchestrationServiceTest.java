@@ -17,11 +17,13 @@ import com.suraj.groundly.query.config.QuestionRewriteProperties;
 import com.suraj.groundly.query.config.RetrievalProperties;
 import com.suraj.groundly.query.dto.EmbeddingSearchRequest;
 import com.suraj.groundly.query.dto.EmbeddingSearchResponse;
+import com.suraj.groundly.query.dto.GroundingLevel;
 import com.suraj.groundly.query.dto.QueryHistoryMessage;
 import com.suraj.groundly.query.dto.QueryMode;
 import com.suraj.groundly.query.dto.QueryRequest;
 import com.suraj.groundly.query.dto.QueryStreamEvent;
 import com.suraj.groundly.query.dto.SourceChunk;
+import com.suraj.groundly.query.grounding.GroundingScorer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -80,7 +82,8 @@ class QueryOrchestrationServiceTest {
                         llmClient,
                         new QuestionRewriteProperties(true, Duration.ofSeconds(5), 6, true),
                         new QueryProperties(2000, true),
-                        new SimpleMeterRegistry()));
+                        new SimpleMeterRegistry()),
+                new GroundingScorer());
     }
 
     @Test
@@ -133,7 +136,7 @@ class QueryOrchestrationServiceTest {
         StepVerifier.create(stream)
                 .expectNext(QueryStreamEvent.token("Refunds are allowed."))
                 .expectNext(QueryStreamEvent.sources(Citations.number(List.of(source))))
-                .expectNext(QueryStreamEvent.done())
+                .expectNextMatches(event -> event.isDone() && event.grounding() != null)
                 .verifyComplete();
         ArgumentCaptor<EmbeddingSearchRequest> requestCaptor =
                 ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
@@ -186,7 +189,7 @@ class QueryOrchestrationServiceTest {
                                                 candidates.get(11),
                                                 candidates.get(4),
                                                 candidates.get(0)))))
-                .expectNext(QueryStreamEvent.done())
+                .expectNextMatches(event -> event.isDone() && event.grounding() != null)
                 .verifyComplete();
         ArgumentCaptor<EmbeddingSearchRequest> requestCaptor =
                 ArgumentCaptor.forClass(EmbeddingSearchRequest.class);
@@ -219,7 +222,7 @@ class QueryOrchestrationServiceTest {
                                         false,
                                         history)))
                 .expectNext(QueryStreamEvent.token("Up to 5 days."))
-                .expectNext(QueryStreamEvent.done())
+                .expectNextMatches(event -> event.isDone() && event.grounding() != null)
                 .verifyComplete();
 
         ArgumentCaptor<EmbeddingSearchRequest> sent =
@@ -231,5 +234,93 @@ class QueryOrchestrationServiceTest {
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(llmClient).streamGroundedAnswer(prompt.capture());
         assertThat(prompt.getValue()).contains("Can I carry them over?");
+    }
+
+    @Test
+    void passagesUnrelatedToTheQuestionGetAnHonestNotInYourDocumentsWithNoModelCall() {
+        SourceChunk unrelated =
+                new SourceChunk(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        "Travel must be booked through the portal.",
+                        0.4,
+                        Map.of());
+        when(embeddingSearchClient.search(any()))
+                .thenReturn(Mono.just(new EmbeddingSearchResponse(List.of(unrelated), "HYBRID")));
+
+        StepVerifier.create(
+                        service.stream(
+                                new QueryRequest(
+                                        "What is the parental leave policy?",
+                                        QueryMode.ALL_DOCUMENTS,
+                                        5,
+                                        null,
+                                        true,
+                                        List.of())))
+                .expectNext(QueryStreamEvent.token(QueryOrchestrationService.NOT_IN_DOCUMENTS))
+                .expectNextMatches(QueryStreamEvent::notInDocuments)
+                .verifyComplete();
+        verify(llmClient, never()).streamGroundedAnswer(any());
+    }
+
+    @Test
+    void noPassagesAtAllAlsoGetNotInYourDocuments() {
+        when(embeddingSearchClient.search(any()))
+                .thenReturn(Mono.just(new EmbeddingSearchResponse(List.of(), "HYBRID")));
+
+        StepVerifier.create(
+                        service.stream(
+                                new QueryRequest(
+                                        "Anything?",
+                                        QueryMode.ALL_DOCUMENTS,
+                                        5,
+                                        null,
+                                        true,
+                                        List.of())))
+                .expectNext(QueryStreamEvent.token(QueryOrchestrationService.NOT_IN_DOCUMENTS))
+                .expectNextMatches(QueryStreamEvent::notInDocuments)
+                .verifyComplete();
+    }
+
+    @Test
+    void theDoneEventScoresTheWholeStreamedAnswer() {
+        SourceChunk source =
+                new SourceChunk(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        "Employees get 24 days of paid leave each year. Unused days expire in March.",
+                        0.9,
+                        Map.of());
+        when(embeddingSearchClient.search(any()))
+                .thenReturn(Mono.just(new EmbeddingSearchResponse(List.of(source), "HYBRID")));
+        when(llmClient.streamGroundedAnswer(any()))
+                .thenReturn(
+                        Flux.just(
+                                "Employees get 24 days ",
+                                "of paid leave each year [1]. ",
+                                "The company also pays for gym memberships and lunch."));
+
+        StepVerifier.create(
+                        service.stream(
+                                new QueryRequest(
+                                        "How much paid leave do employees get?",
+                                        QueryMode.ALL_DOCUMENTS,
+                                        5,
+                                        null,
+                                        false,
+                                        List.of())))
+                .expectNextCount(3)
+                .assertNext(
+                        done -> {
+                            assertThat(done.grounding().checkedSentences()).isEqualTo(2);
+                            assertThat(done.grounding().supportedSentences()).isEqualTo(1);
+                            assertThat(done.grounding().level()).isEqualTo(GroundingLevel.PARTIAL);
+                            assertThat(done.grounding().unsupported())
+                                    .containsExactly(
+                                            "The company also pays for gym memberships and lunch.");
+                        })
+                .verifyComplete();
     }
 }

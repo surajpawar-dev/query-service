@@ -54,7 +54,7 @@ class ConversationStoreTest {
         ConversationStore store = store(4);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> store.recordAnswer("asha", id, "Yes.", null))
+                        () -> store.recordAnswer("asha", id, "Yes.", null, null))
                 .isInstanceOf(ConversationNotFoundException.class);
         verifyNoInteractions(messages);
     }

@@ -68,7 +68,7 @@ jobs:
         run: ./mvnw -B -ntp sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN"
 
       - name: Build the Docker image
-        run: docker build --tag rag-query-service:ci .
+        run: docker build --tag groundly-query-service:ci .
 
   dependency-check:
     name: Dependency vulnerability scan

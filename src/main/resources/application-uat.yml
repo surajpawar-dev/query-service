@@ -1,5 +1,5 @@
-# The uat environment: the cloud profile, then rag-query-service.yml from the uat/ folder of
+# The uat environment: the cloud profile, then groundly-query-service.yml from the uat/ folder of
 # the settings bucket (CONFIG_BUCKET). Values in that file win.
 spring:
   config:
-    import: "optional:aws-s3:${CONFIG_BUCKET:rag-platform-config}/uat/rag-query-service.yml"
+    import: "optional:aws-s3:${CONFIG_BUCKET:groundly-config}/uat/groundly-query-service.yml"

@@ -7,11 +7,11 @@
     <version>3.5.16</version>
     <relativePath/>
   </parent>
-  <groupId>com.suraj.rag</groupId>
-  <artifactId>rag-query-service</artifactId>
+  <groupId>com.suraj.groundly</groupId>
+  <artifactId>groundly-query-service</artifactId>
   <version>0.0.1-SNAPSHOT</version>
-  <name>rag-query-service</name>
-  <description>Streaming RAG query orchestration service</description>
+  <name>groundly-query-service</name>
+  <description>Streaming question answering service for Groundly</description>
   <properties>
     <java.version>21</java.version>
     <!-- Newer patch releases than Spring Boot's own, for fixes found by the dependency scan -->
@@ -27,8 +27,8 @@
     <jacoco.minimum.line>0.80</jacoco.minimum.line>
     <jacoco.minimum.branch>0.65</jacoco.minimum.branch>
     <sonar.maven.version>4.0.0.4121</sonar.maven.version>
-    <sonar.projectKey>rag-query-service</sonar.projectKey>
-    <sonar.projectName>rag-query-service</sonar.projectName>
+    <sonar.projectKey>groundly-query-service</sonar.projectKey>
+    <sonar.projectName>groundly-query-service</sonar.projectName>
     <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     <sonar.coverage.exclusions>**/*Application.java,**/dto/**,**/config/*Properties.java</sonar.coverage.exclusions>
     <sonar.cpd.exclusions>**/dto/**</sonar.cpd.exclusions>

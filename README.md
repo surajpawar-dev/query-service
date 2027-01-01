@@ -1,7 +1,7 @@
-# RAG Query Service
+# Groundly Query Service
 
 Spring Boot service that answers a user's question from their documents. It asks
-`rag-embedding-service` for the most relevant chunks, builds a prompt grounded in them, sends it
+`groundly-embedding-service` for the most relevant chunks, builds a prompt grounded in them, sends it
 to an Ollama chat model, and streams the answer back to the caller as Server-Sent Events,
 followed by the source chunks for citations.
 
@@ -17,13 +17,13 @@ and word pairs it holds, plus where the search placed it. A cross-encoder model 
 with `RERANKER_PROVIDER=tei`.
 
 It does not upload files, parse PDFs, create embeddings or write vectors. Those steps belong to
-the other services of the Document RAG Platform.
+the other services of the Groundly.
 
 ## Where it fits
 
 ```text
-rag-ui / client ──► POST /api/v1/query/stream ──► rag-query-service
-                                                      │  POST /api/v1/embeddings/search  (rag-embedding-service, hybrid search)
+groundly-ui / client ──► POST /api/v1/query/stream ──► groundly-query-service
+                                                      │  POST /api/v1/embeddings/search  (groundly-embedding-service, hybrid search)
                                                       │  POST /rerank                    (optional cross-encoder reranker)
                                                       │  POST /api/chat                  (Ollama, streamed)
                                                       └─► SSE: token … token, sources, done
@@ -45,14 +45,14 @@ file in this folder starts stand-ins that return a fixed answer.
 ## Required configuration
 
 This service needs no AWS resources, database or queue. It needs two other services and, in a
-shared environment, the auth service (`rag-auth-service`).
+shared environment, the auth service (`groundly-auth-service`).
 
 | Resource | Default | Locally | In a shared environment |
 | --- | --- | --- | --- |
-| Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `rag-embedding-service` on port 8082 | `rag-embedding-service` on an internal address |
+| Embedding service search API | `POST /api/v1/embeddings/search` | `embedding-stub` from this folder's compose, or `groundly-embedding-service` on port 8082 | `groundly-embedding-service` on an internal address |
 | Chat model | `llama3.1` on Ollama | `llm-stub` from this folder's compose, or Ollama with `ollama pull llama3.1` | An Ollama server reachable from the service, with the model pulled. Use enough CPU or a GPU for your traffic |
 | Model reranker (optional) | built-in word-match reranker (`RERANKER_PROVIDER=local`) | Not needed. To try the model one, `docker compose --profile reranker up -d` in the parent folder | A Text Embeddings Inference server running a reranker model such as `BAAI/bge-reranker-base`, on an internal address. Plan on a GPU, or about 2 CPU cores, for steady traffic |
-| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
+| Auth service | `groundly-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `groundly-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
 
 ### Environment variables you must set
 
@@ -91,7 +91,7 @@ in `stubs/`:
 | Container | Port | Stands in for | Returns |
 | --- | --- | --- | --- |
 | `query-db` | 5436 | The Postgres for saved chats | Empty database; Flyway creates the tables at startup |
-| `embedding-stub` | 8082 | `rag-embedding-service` search | One sample chunk |
+| `embedding-stub` | 8082 | `groundly-embedding-service` search | One sample chunk |
 | `llm-stub` | 11434 | Ollama `/api/chat` | A short streamed answer |
 
 1. Start the stand-ins:
@@ -132,7 +132,7 @@ To change what the stand-ins return, edit the JSON files in `stubs/*/mappings` a
 | To use | Do this |
 | --- | --- |
 | A real model | `docker compose stop llm-stub`, then `docker compose --profile ollama up -d ollama ollama-pull` (pulls `llama3.1` once; set `LLM_MODEL` for another model) |
-| A real embedding service | `docker compose stop embedding-stub`, then run `rag-embedding-service` on port 8082 (its own README shows how) |
+| A real embedding service | `docker compose stop embedding-stub`, then run `groundly-embedding-service` on port 8082 (its own README shows how) |
 
 ## Configuration
 
@@ -174,10 +174,10 @@ shell (`set -a; . ./.env; set +a` in bash) or your IDE; `.env` is git-ignored.
 | `LLM_REQUEST_TIMEOUT` | `PT2M` | Longest time to wait for the model |
 | `LLM_TEMPERATURE` | `0.2` | Lower is more literal |
 | `LLM_MAX_CONTEXT_CHARACTERS` | `12000` | Most chunk text put into one prompt |
-| `SECURITY_JWT_ENABLED` | `false` (`true` in dev, sit, uat and prod) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
+| `SECURITY_JWT_ENABLED` | `false` (`true` in dev, sit, uat and prod) | Require a token from `groundly-auth-service` on every API call. Health and API docs stay open |
 | `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
 | `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
-| `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
+| `SECURITY_JWT_AUDIENCE` | `groundly` | Expected `aud` claim |
 | `HTTP_CONNECT_TIMEOUT` | `PT5S` | How long to wait for a connection to another service |
 | `HTTP_RESPONSE_TIMEOUT` | `PT2M` | How long to wait for the first byte of an answer |
 | `HTTP_MAX_CONNECTIONS` | `200` | Connections kept open to the other services |
@@ -197,7 +197,7 @@ and questions get `503 DEPENDENCY_UNAVAILABLE` at once instead of waiting. Break
 ## Login
 
 With `SECURITY_JWT_ENABLED=true`, every API call needs `Authorization: Bearer <token>` with a
-token signed by `rag-auth-service`. Calls come from the UI. Outgoing calls: None. It passes the person's token on to the embedding service.
+token signed by `groundly-auth-service`. Calls come from the UI. Outgoing calls: None. It passes the person's token on to the embedding service.
 
 The service checks the signature against the auth service's public keys (fetched on the first
 request and cached, so startup does not wait for the auth service), the expiry, the issuer and
@@ -206,7 +206,7 @@ the audience. Health checks, metrics and the API docs stay open.
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8084/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@rag.local","password":"admin12345"}' | jq -r .accessToken)
+  -d '{"email":"admin@groundly.local","password":"admin12345"}' | jq -r .accessToken)
 ```
 
 Then add `-H "Authorization: Bearer $TOKEN"` to the requests below. With login off (the local
@@ -379,7 +379,7 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 
 ```json
 {
-  "type": "urn:rag:problem:no-context-found",
+  "type": "urn:groundly:problem:no-context-found",
   "title": "No relevant context was found for the question",
   "status": 404,
   "detail": "No relevant context was found for the question",

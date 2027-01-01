@@ -1,6 +1,6 @@
 spring:
   application:
-    name: rag-query-service
+    name: groundly-query-service
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
     # Every shared environment starts from the cloud profile
@@ -92,13 +92,13 @@ app:
     max-context-characters: ${LLM_MAX_CONTEXT_CHARACTERS:12000}
 
 security:
-  # Login. When enabled, API calls need a token from rag-auth-service, and the token is passed
+  # Login. When enabled, API calls need a token from groundly-auth-service, and the token is passed
   # on to the embedding service.
   jwt:
     enabled: ${SECURITY_JWT_ENABLED:false}
     issuer-uri: ${SECURITY_JWT_ISSUER_URI:http://localhost:8084}
     jwk-set-uri: ${SECURITY_JWT_JWK_SET_URI:}
-    audience: ${SECURITY_JWT_AUDIENCE:rag-platform}
+    audience: ${SECURITY_JWT_AUDIENCE:groundly}
 
 management:
   observations:
@@ -129,7 +129,7 @@ management:
       percentiles-histogram:
         "[http.server.requests]": true
     tags:
-      application: rag-query-service
+      application: groundly-query-service
 
 platform:
   logging:
@@ -140,7 +140,7 @@ platform:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
     allowed-methods: GET,POST,PUT,DELETE,OPTIONS
   api:
-    title: RAG query service
+    title: Groundly query service
     description: Answers questions from the uploaded documents, streamed as server-sent events
     version: v1
 
@@ -156,7 +156,7 @@ resilience4j:
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
         register-health-indicator: true
-        record-failure-predicate: com.suraj.rag.query.platform.resilience.RemoteCallFailure
+        record-failure-predicate: com.suraj.groundly.query.platform.resilience.RemoteCallFailure
     instances:
       embedding-search:
         base-config: default
@@ -164,7 +164,7 @@ resilience4j:
         base-config: default
       llm:
         base-config: default
-        record-failure-predicate: com.suraj.rag.query.platform.resilience.StreamStartFailure
+        record-failure-predicate: com.suraj.groundly.query.platform.resilience.StreamStartFailure
   retry:
     configs:
       default:
@@ -173,7 +173,7 @@ resilience4j:
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
         exponential-max-wait-duration: 5s
-        retry-exception-predicate: com.suraj.rag.query.platform.resilience.RemoteCallFailure
+        retry-exception-predicate: com.suraj.groundly.query.platform.resilience.RemoteCallFailure
     instances:
       embedding-search:
         base-config: default
@@ -184,4 +184,4 @@ resilience4j:
         base-config: default
         max-attempts: 2
         # Only failures before the first token; a broken stream is never repeated.
-        retry-exception-predicate: com.suraj.rag.query.platform.resilience.StreamStartFailure
+        retry-exception-predicate: com.suraj.groundly.query.platform.resilience.StreamStartFailure

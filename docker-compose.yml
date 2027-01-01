@@ -1,4 +1,4 @@
-# Runs rag-query-service on its own.
+# Runs groundly-query-service on its own.
 #
 #   docker compose up -d                      stand-ins for the embedding service (port 8082) and
 #                                             Ollama (port 11434) that return canned answers, for
@@ -8,7 +8,7 @@
 # The stand-ins are WireMock servers configured by the files in ./stubs. To use a real model,
 # start Ollama instead of llm-stub (see README.md). Stop the parent platform first: both use the
 # same host ports.
-name: rag-query-service
+name: groundly-query-service
 
 # Spring Boot readiness probe without needing curl in the image.
 x-spring-healthcheck: &spring-healthcheck
@@ -78,7 +78,7 @@ services:
     command:
       - "ollama pull ${LLM_MODEL:-llama3.1}"
 
-  rag-query-service:
+  groundly-query-service:
     profiles: ["app"]
     build: .
     depends_on:

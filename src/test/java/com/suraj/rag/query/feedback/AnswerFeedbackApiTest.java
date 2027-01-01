@@ -251,7 +251,11 @@ class AnswerFeedbackApiTest extends PostgresSupport {
         return new SourceChunk(UUID.randomUUID(), UUID.randomUUID(), 0, "Fees", score, Map.of());
     }
 
+    /**
+     * Users of their own, so an answer saved for the same question by another test class never
+     * replays here.
+     */
     private static JwtMutator as(String subject) {
-        return mockJwt().jwt(jwt -> jwt.subject(subject));
+        return mockJwt().jwt(jwt -> jwt.subject("feedback-" + subject));
     }
 }

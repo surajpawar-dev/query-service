@@ -3,6 +3,7 @@ package com.suraj.rag.query.controller;
 import com.suraj.rag.query.common.ApiPaths;
 import com.suraj.rag.query.conversation.ConversationService;
 import com.suraj.rag.query.dto.ConversationDetail;
+import com.suraj.rag.query.dto.ConversationSearchHit;
 import com.suraj.rag.query.dto.ConversationSummary;
 import com.suraj.rag.query.dto.ConversationTitleRequest;
 import com.suraj.rag.query.dto.PageResponse;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,6 +38,8 @@ import reactor.core.publisher.Mono;
 public class ConversationController {
 
     static final int MAX_PAGE_SIZE = 100;
+    static final int MAX_SEARCH_RESULTS = 50;
+    static final int MAX_SEARCH_LENGTH = 200;
     private static final String UPDATED_AT = "updatedAt";
 
     private final ConversationService conversations;
@@ -50,6 +54,14 @@ public class ConversationController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
         return conversations.list(
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, UPDATED_AT)));
+    }
+
+    /** Chats whose title or messages contain the words, newest activity first. */
+    @GetMapping(ApiPaths.CONVERSATION_SEARCH)
+    public Mono<List<ConversationSearchHit>> search(
+            @RequestParam @NotBlank @Size(max = MAX_SEARCH_LENGTH) String q,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_SEARCH_RESULTS) int limit) {
+        return conversations.search(q, limit);
     }
 
     @PostMapping

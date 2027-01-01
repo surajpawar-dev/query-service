@@ -1,6 +1,7 @@
 package com.suraj.rag.query.conversation;
 
 import com.suraj.rag.query.dto.ConversationDetail;
+import com.suraj.rag.query.dto.ConversationSearchHit;
 import com.suraj.rag.query.dto.ConversationSummary;
 import com.suraj.rag.query.dto.PageResponse;
 import com.suraj.rag.query.dto.QueryHistoryMessage;
@@ -20,20 +21,27 @@ import reactor.core.scheduler.Scheduler;
 public class ConversationService {
 
     private final ConversationStore store;
+    private final ConversationSearch search;
     private final CurrentUser currentUser;
     private final Scheduler databaseScheduler;
 
     public ConversationService(
             ConversationStore store,
+            ConversationSearch search,
             CurrentUser currentUser,
             @Qualifier(DatabaseSchedulerConfig.DATABASE_SCHEDULER) Scheduler databaseScheduler) {
         this.store = store;
+        this.search = search;
         this.currentUser = currentUser;
         this.databaseScheduler = databaseScheduler;
     }
 
     public Mono<PageResponse<ConversationSummary>> list(Pageable pageable) {
         return asOwner(owner -> () -> PageResponse.from(store.list(owner, pageable)));
+    }
+
+    public Mono<List<ConversationSearchHit>> search(String query, int limit) {
+        return asOwner(owner -> () -> search.search(owner, query, limit));
     }
 
     public Mono<ConversationSummary> create(String title) {

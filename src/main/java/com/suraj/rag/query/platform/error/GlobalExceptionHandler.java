@@ -2,6 +2,8 @@ package com.suraj.rag.query.platform.error;
 
 import com.suraj.rag.query.platform.PlatformConstants;
 import com.suraj.rag.query.platform.web.CorrelationIds;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -60,6 +62,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 exchange, CommonErrorCode.UNAUTHORIZED, CommonErrorCode.UNAUTHORIZED.title());
     }
 
+    /** A request parameter outside its limits, such as a blank search or a page size of 0. */
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ProblemDetail> handleConstraintViolation(
+            ConstraintViolationException exception, ServerWebExchange exchange) {
+        String detail =
+                exception.getConstraintViolations().stream()
+                        .findFirst()
+                        .map(GlobalExceptionHandler::describe)
+                        .orElse(CommonErrorCode.VALIDATION_FAILED.title());
+        log.warn(
+                "Request rejected: code={} path={} reason={}",
+                CommonErrorCode.VALIDATION_FAILED.name(),
+                pathOf(exchange),
+                detail);
+        return respond(exchange, CommonErrorCode.VALIDATION_FAILED, detail);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(
             Exception exception, ServerWebExchange exchange) {
@@ -110,6 +129,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return super.createResponseEntity(body, problemHeaders, statusCode, exchange);
         }
         return super.createResponseEntity(body, headers, statusCode, exchange);
+    }
+
+    private static String describe(ConstraintViolation<?> violation) {
+        String path = violation.getPropertyPath().toString();
+        String field = path.substring(path.lastIndexOf('.') + 1);
+        return field + " " + violation.getMessage();
     }
 
     private static Map<String, String> toError(FieldError error) {

@@ -1,6 +1,7 @@
 package com.suraj.rag.query.repository;
 
 import com.suraj.rag.query.entity.ConversationMessage;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,15 @@ public interface ConversationMessageRepository extends JpaRepository<Conversatio
     /** The newest messages first; the caller turns them back into reading order. */
     List<ConversationMessage> findByConversationIdOrderByPositionDesc(
             UUID conversationId, Pageable pageable);
+
+    /** Messages in these chats that contain the pattern, newest first within each chat. */
+    @Query(
+            "select m from ConversationMessage m where m.conversationId in :conversationIds"
+                    + " and lower(m.content) like :pattern escape '\\'"
+                    + " order by m.position desc")
+    List<ConversationMessage> findMatching(
+            @Param("conversationIds") Collection<UUID> conversationIds,
+            @Param("pattern") String pattern);
 
     @Query(
             "select coalesce(max(m.position), -1) from ConversationMessage m"

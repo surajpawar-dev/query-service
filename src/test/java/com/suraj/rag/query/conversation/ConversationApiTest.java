@@ -173,6 +173,53 @@ class ConversationApiTest extends PostgresSupport {
         client.get().uri(CHATS).exchange().expectStatus().isUnauthorized();
     }
 
+    @Test
+    void searchFindsOnlyYourOwnChatsByTitleOrMessage() throws Exception {
+        JwtMutator meera = as("search-meera-" + UUID.randomUUID());
+        JwtMutator kabir = as("search-kabir-" + UUID.randomUUID());
+        UUID feeChat = create(meera, null);
+        answerWith("The late fee is 50 rupees and is due on Friday.");
+        ask(meera, feeChat, "What is the late fee?");
+        UUID leaseChat = create(meera, "Lease renewal notes");
+        UUID otherChat = create(kabir, null);
+        answerWith("Kabir's late fee answer.");
+        ask(kabir, otherChat, "Late fee?");
+
+        JsonNode byMessage = search(meera, "LATE   FEE");
+        assertThat(byMessage).hasSize(1);
+        assertThat(byMessage.get(0).path("id").asText()).isEqualTo(feeChat.toString());
+        assertThat(byMessage.get(0).path("snippet").asText()).containsIgnoringCase("late fee");
+
+        JsonNode byTitle = search(meera, "renewal");
+        assertThat(byTitle).hasSize(1);
+        assertThat(byTitle.get(0).path("id").asText()).isEqualTo(leaseChat.toString());
+        assertThat(byTitle.get(0).path("snippet").isNull()).isTrue();
+
+        assertThat(search(meera, "50%")).isEmpty();
+        assertThat(search(meera, "_")).isEmpty();
+
+        client.mutateWith(meera)
+                .get()
+                .uri(CHATS + "/search?q= ")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    private JsonNode search(JwtMutator who, String words) throws Exception {
+        byte[] body =
+                client.mutateWith(who)
+                        .get()
+                        .uri(uri -> uri.path(CHATS + "/search").queryParam("q", words).build())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .returnResult()
+                        .getResponseBody();
+        return mapper.readTree(body);
+    }
+
     private void answerWith(String... tokens) {
         Flux<QueryStreamEvent> events =
                 Flux.concat(

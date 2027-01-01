@@ -7,6 +7,7 @@ public final class ApiPaths {
 
     public static final String CONVERSATIONS = "/api/v1/conversations";
     public static final String CONVERSATION_BY_ID = "/{id}";
+    public static final String CONVERSATION_SEARCH = "/search";
     public static final String ANSWER_FEEDBACK = "/{id}/messages/{messageId}/feedback";
     public static final String FEEDBACK = "/api/v1/feedback";
     public static final String USAGE = "/api/v1/usage";

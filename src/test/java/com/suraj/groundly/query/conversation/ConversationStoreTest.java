@@ -6,6 +6,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.suraj.groundly.query.config.ConversationProperties;
+import com.suraj.groundly.query.dto.ChatScope;
+import com.suraj.groundly.query.dto.QueryMode;
 import com.suraj.groundly.query.entity.Conversation;
 import com.suraj.groundly.query.repository.AnswerFeedbackRepository;
 import com.suraj.groundly.query.repository.ConversationMessageRepository;
@@ -13,6 +15,7 @@ import com.suraj.groundly.query.repository.ConversationRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -41,10 +44,50 @@ class ConversationStoreTest {
         when(conversations.lockOwned(chat.getId(), "asha")).thenReturn(Optional.of(chat));
         when(messages.lastPosition(chat.getId())).thenReturn(-1);
 
-        assertThat(store.recordQuestion("asha", chat.getId(), "And the deposit?")).isEmpty();
+        assertThat(store.recordQuestion("asha", chat.getId(), "And the deposit?", null)).isEmpty();
         assertThat(chat.getTitle()).isEqualTo("Lease");
         Mockito.verify(messages, Mockito.never())
                 .findByConversationIdOrderByPositionDesc(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    void aChatKeepsTheScopeOfItsLatestQuestionAndReopensThere() {
+        ConversationStore store = store(4);
+        Conversation chat = chat("Lease");
+        when(conversations.lockOwned(chat.getId(), "asha")).thenReturn(Optional.of(chat));
+        when(conversations.findByIdAndOwnerId(chat.getId(), "asha")).thenReturn(Optional.of(chat));
+        when(messages.lastPosition(chat.getId())).thenReturn(-1);
+        UUID document = UUID.randomUUID();
+        UUID collection = UUID.randomUUID();
+
+        store.recordQuestion(
+                "asha",
+                chat.getId(),
+                "What is the deposit?",
+                new ChatScope(QueryMode.COLLECTION, List.of(document), collection));
+
+        assertThat(store.get("asha", chat.getId()).scope())
+                .isEqualTo(new ChatScope(QueryMode.COLLECTION, List.of(document), collection));
+
+        store.recordQuestion(
+                "asha",
+                chat.getId(),
+                "And in general?",
+                new ChatScope(QueryMode.GENERAL, null, null));
+
+        ChatScope general = store.get("asha", chat.getId()).scope();
+        assertThat(general.mode()).isEqualTo(QueryMode.GENERAL);
+        assertThat(general.documentIds()).isEmpty();
+        assertThat(general.collectionId()).isNull();
+    }
+
+    @Test
+    void aChatSavedBeforeScopesWereKeptOpensWithNoScope() {
+        ConversationStore store = store(4);
+        Conversation chat = chat("Lease");
+        when(conversations.findByIdAndOwnerId(chat.getId(), "asha")).thenReturn(Optional.of(chat));
+
+        assertThat(store.get("asha", chat.getId()).scope()).isNull();
     }
 
     @Test

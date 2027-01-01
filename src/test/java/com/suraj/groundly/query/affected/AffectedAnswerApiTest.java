@@ -40,7 +40,7 @@ class AffectedAnswerApiTest extends PostgresSupport {
 
     private void chat(String owner, String question, String answer, SourceChunk source) {
         UUID chat = conversations.create(owner, "New chat").id();
-        conversations.recordQuestion(owner, chat, question);
+        conversations.recordQuestion(owner, chat, question, null);
         conversations.recordAnswer(owner, chat, answer, List.of(source), null);
     }
 

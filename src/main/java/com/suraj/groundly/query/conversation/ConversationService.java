@@ -1,5 +1,6 @@
 package com.suraj.groundly.query.conversation;
 
+import com.suraj.groundly.query.dto.ChatScope;
 import com.suraj.groundly.query.dto.ConversationDetail;
 import com.suraj.groundly.query.dto.ConversationSearchHit;
 import com.suraj.groundly.query.dto.ConversationSummary;
@@ -67,8 +68,9 @@ public class ConversationService {
                 .then();
     }
 
-    public Mono<List<QueryHistoryMessage>> recordQuestion(UUID conversationId, String question) {
-        return asOwner(owner -> () -> store.recordQuestion(owner, conversationId, question));
+    public Mono<List<QueryHistoryMessage>> recordQuestion(
+            UUID conversationId, String question, ChatScope scope) {
+        return asOwner(owner -> () -> store.recordQuestion(owner, conversationId, question, scope));
     }
 
     public Mono<UUID> recordAnswer(

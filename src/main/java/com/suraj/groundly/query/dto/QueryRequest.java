@@ -15,6 +15,8 @@ import java.util.UUID;
  *     history}, and the question and answer are saved to it
  * @param fresh true answers afresh even when the same question was answered a moment ago, and keeps
  *     the new answer in place of the old one
+ * @param collectionId the collection the documents came from, kept with a saved chat so it reopens
+ *     on the same collection
  */
 public record QueryRequest(
         @NotBlank @Size(max = 2000) String question,
@@ -24,7 +26,30 @@ public record QueryRequest(
         Boolean includeSources,
         @Valid @Size(max = 12) List<QueryHistoryMessage> history,
         UUID conversationId,
-        Boolean fresh) {
+        Boolean fresh,
+        UUID collectionId) {
+
+    /** A question that may be answered afresh, asked without naming a collection. */
+    public QueryRequest(
+            String question,
+            QueryMode mode,
+            Integer topK,
+            List<UUID> documentIds,
+            Boolean includeSources,
+            List<QueryHistoryMessage> history,
+            UUID conversationId,
+            Boolean fresh) {
+        this(
+                question,
+                mode,
+                topK,
+                documentIds,
+                includeSources,
+                history,
+                conversationId,
+                fresh,
+                null);
+    }
 
     /** A question that is not part of a saved chat. */
     public QueryRequest(
@@ -59,6 +84,14 @@ public record QueryRequest(
     /** The same question with other earlier messages. */
     public QueryRequest withHistory(List<QueryHistoryMessage> earlier) {
         return new QueryRequest(
-                question, mode, topK, documentIds, includeSources, earlier, conversationId, fresh);
+                question,
+                mode,
+                topK,
+                documentIds,
+                includeSources,
+                earlier,
+                conversationId,
+                fresh,
+                collectionId);
     }
 }

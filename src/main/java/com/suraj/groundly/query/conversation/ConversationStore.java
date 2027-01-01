@@ -1,6 +1,7 @@
 package com.suraj.groundly.query.conversation;
 
 import com.suraj.groundly.query.config.ConversationProperties;
+import com.suraj.groundly.query.dto.ChatScope;
 import com.suraj.groundly.query.dto.ConversationDetail;
 import com.suraj.groundly.query.dto.ConversationMessageResponse;
 import com.suraj.groundly.query.dto.ConversationSummary;
@@ -103,7 +104,8 @@ public class ConversationStore {
                 conversation.getTitle(),
                 conversation.getCreatedAt(),
                 conversation.getUpdatedAt(),
-                all);
+                all,
+                scope(conversation));
     }
 
     @Transactional
@@ -121,17 +123,24 @@ public class ConversationStore {
 
     /**
      * Saves a question to a chat and returns the messages before it, oldest first, to send with it.
-     * A chat still called {@value #NEW_CHAT_TITLE} is named after its first question.
+     * A chat still called {@value #NEW_CHAT_TITLE} is named after its first question, and the chat
+     * keeps the scope the question was asked in, so it reopens there.
      */
     @Transactional
     public List<QueryHistoryMessage> recordQuestion(
-            String ownerId, UUID conversationId, String question) {
+            String ownerId, UUID conversationId, String question, ChatScope scope) {
         Conversation conversation =
                 conversations
                         .lockOwned(conversationId, ownerId)
                         .orElseThrow(() -> new ConversationNotFoundException(conversationId));
         List<QueryHistoryMessage> history = recentHistory(conversationId);
         append(conversation, USER, question, null, null);
+        if (scope != null) {
+            conversation.setScopeMode(scope.mode());
+            conversation.setScopeDocumentIds(
+                    scope.documentIds().isEmpty() ? null : scope.documentIds());
+            conversation.setScopeCollectionId(scope.collectionId());
+        }
         if (NEW_CHAT_TITLE.equals(conversation.getTitle())) {
             conversation.setTitle(autoTitle(question));
         }
@@ -154,6 +163,16 @@ public class ConversationStore {
                         .lockOwned(conversationId, ownerId)
                         .orElseThrow(() -> new ConversationNotFoundException(conversationId));
         return append(conversation, ASSISTANT, answer, sources, grounding);
+    }
+
+    private static ChatScope scope(Conversation conversation) {
+        if (conversation.getScopeMode() == null) {
+            return null;
+        }
+        return new ChatScope(
+                conversation.getScopeMode(),
+                conversation.getScopeDocumentIds(),
+                conversation.getScopeCollectionId());
     }
 
     private UUID append(

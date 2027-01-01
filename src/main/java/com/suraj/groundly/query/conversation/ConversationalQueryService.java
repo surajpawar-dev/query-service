@@ -1,5 +1,6 @@
 package com.suraj.groundly.query.conversation;
 
+import com.suraj.groundly.query.dto.ChatScope;
 import com.suraj.groundly.query.dto.QueryRequest;
 import com.suraj.groundly.query.dto.QueryStreamEvent;
 import com.suraj.groundly.query.dto.SourceChunk;
@@ -35,7 +36,7 @@ public class ConversationalQueryService {
             return answers.stream(request);
         }
         return conversations
-                .recordQuestion(conversationId, request.question())
+                .recordQuestion(conversationId, request.question(), ChatScope.of(request))
                 .flatMapMany(
                         history ->
                                 Flux.defer(

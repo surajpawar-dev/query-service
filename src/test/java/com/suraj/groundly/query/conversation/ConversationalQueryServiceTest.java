@@ -3,6 +3,7 @@ package com.suraj.groundly.query.conversation;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,7 +47,8 @@ class ConversationalQueryServiceTest {
     void aFailedAnswerIsNotSaved() {
         UUID chat = UUID.randomUUID();
         QueryRequest request = new QueryRequest("Why?", null, null, null, null, null, chat);
-        when(conversations.recordQuestion(chat, "Why?")).thenReturn(Mono.just(List.of()));
+        when(conversations.recordQuestion(eq(chat), eq("Why?"), any()))
+                .thenReturn(Mono.just(List.of()));
         when(orchestration.stream(any()))
                 .thenReturn(
                         Flux.concat(
@@ -68,7 +70,8 @@ class ConversationalQueryServiceTest {
         UUID message = UUID.randomUUID();
         Instant first = Instant.parse("2026-12-31T09:00:00Z");
         QueryRequest request = new QueryRequest("Why?", null, null, null, null, null, chat);
-        when(conversations.recordQuestion(chat, "Why?")).thenReturn(Mono.just(List.of()));
+        when(conversations.recordQuestion(eq(chat), eq("Why?"), any()))
+                .thenReturn(Mono.just(List.of()));
         when(orchestration.stream(any()))
                 .thenReturn(
                         Flux.just(
@@ -88,7 +91,7 @@ class ConversationalQueryServiceTest {
     void aChatThatCannotBeFoundStopsBeforeAnswering() {
         UUID chat = UUID.randomUUID();
         QueryRequest request = new QueryRequest("Why?", null, null, null, null, null, chat);
-        when(conversations.recordQuestion(chat, "Why?"))
+        when(conversations.recordQuestion(eq(chat), eq("Why?"), any()))
                 .thenReturn(Mono.error(new ConversationNotFoundException(chat)));
 
         StepVerifier.create(service.stream(request))

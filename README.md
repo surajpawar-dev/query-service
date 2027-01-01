@@ -420,6 +420,39 @@ follow-ups were rewritten.
 Health and metrics: `/actuator/health`, `/actuator/info`, `/actuator/prometheus`. API docs:
 `/swagger-ui.html`.
 
+### Answers a new version affects
+
+When a document gets a new version, these find the answers that were built from the old one.
+
+| Method and path | What it does |
+| --- | --- |
+| `POST /api/v1/answers/affected` | Body `{"documentId": "<old version id>", "changedSentences": ["..."]}`. Lists your chat answers and saved answers whose sources came from that version |
+| `DELETE /api/v1/answers/saved?documentId=<old version id>` | Forgets your saved answers built from it, so the next ask gets a fresh answer. Returns `{"forgotten": 2}` |
+
+```json
+{
+  "answers": [{
+    "kind": "CHAT",
+    "conversationId": "...", "messageId": "...", "title": "Remote days",
+    "question": "How many days a week can I work remotely?",
+    "answer": "Up to three days a week [1].",
+    "answeredAt": "2027-01-01T09:40:00Z",
+    "usedChangedPart": true,
+    "changedSentence": "Employees may work remotely up to three days a week."
+  }],
+  "affected": 1,
+  "unaffected": 0
+}
+```
+
+`changedSentences` are the old version's sentences that changed or went away, as
+`GET /documents/{id}/changes` on the processing service lists them (up to 300). An answer
+`usedChangedPart` when a passage it used holds one of them and that sentence is either the whole
+passage or shares at least two words with the question and answer; `changedSentence` names the
+closest one. With no sentences every answer from the document counts. Saved answers are listed
+once per question. Affected answers come first, then newest; at most 50 of each kind. Each person
+sees only their own answers.
+
 ### Sharing a chat
 
 The owner of a chat can make a read-only link to it. The link holds a copy of the chat as it was

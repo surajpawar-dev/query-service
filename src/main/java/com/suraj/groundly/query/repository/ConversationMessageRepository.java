@@ -38,4 +38,21 @@ public interface ConversationMessageRepository extends JpaRepository<Conversatio
             "select coalesce(max(m.position), -1) from ConversationMessage m"
                     + " where m.conversationId = :conversationId")
     int lastPosition(@Param("conversationId") UUID conversationId);
+
+    /**
+     * The person's answers whose sources include the document, newest first. {@code probe} is a
+     * JSON list such as {@code [{"documentId":"..."}]}.
+     */
+    @Query(
+            value =
+                    "select m.* from conversation_messages m"
+                            + " join conversations c on c.id = m.conversation_id"
+                            + " where c.owner_id = :ownerId and m.role = 'assistant'"
+                            + " and m.sources @> cast(:probe as jsonb)"
+                            + " order by m.created_at desc limit :limit",
+            nativeQuery = true)
+    List<ConversationMessage> findAnswersCiting(
+            @Param("ownerId") String ownerId,
+            @Param("probe") String probe,
+            @Param("limit") int limit);
 }

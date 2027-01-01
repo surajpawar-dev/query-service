@@ -12,6 +12,9 @@ public final class ApiPaths {
     public static final String CONVERSATION_SHARE = "/{id}/share";
     public static final String CLAIMS = "/api/v1/claims";
     public static final String CLAIMS_CHECK = "/check";
+    public static final String ANSWERS = "/api/v1/answers";
+    public static final String ANSWERS_AFFECTED = "/affected";
+    public static final String ANSWERS_SAVED = "/saved";
     public static final String SHARES = "/api/v1/shares";
     public static final String SHARE_BY_TOKEN = "/{token}";
     public static final String SHARED = "/api/v1/shared";

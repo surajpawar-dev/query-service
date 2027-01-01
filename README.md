@@ -353,6 +353,26 @@ a guess. That answer is not kept for repeat questions, so a later upload can ans
 runs on text alone: no extra model call, and the same answer always gets the same score. Saved
 chats and shared links keep the score with each answer. General AI answers have none.
 
+### Claim checker
+
+`POST /api/v1/claims/check` checks pasted text (a paragraph, report or email) against the
+documents, one sentence at a time. Send `{"text": "...", "documentIds": [...]}`; leave
+`documentIds` out to check against every document. Each sentence is searched on its own and
+compared with the passages found:
+
+| Verdict | When |
+| --- | --- |
+| `SUPPORTED` | A passage sentence shares most of its words, with the same numbers and the same yes or no |
+| `CONTRADICTED` | A passage on the same point gives another number ("3, not 5") or says the opposite |
+| `NOT_FOUND` | No passage says it |
+| `NOT_CHECKED` | Too short to check, such as a greeting |
+
+Every checked sentence comes back in order with a one-line `reason` and, when something was found,
+its `source` (file, page, the closest sentence as `quote`, and the whole passage). Numbers written
+as digits or words ("three", "3") are the same number. A check takes up to 30 sentences and 6,000
+characters, and counts as one question toward the daily limit. The comparison is word-based, so a
+claim reworded with other words may come back as not found.
+
 ### Repeat questions
 
 When the same person asks the same question again, the answer kept from the first time is sent
@@ -446,6 +466,8 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `CONVERSATION_NOT_FOUND` | 404 | The chat does not exist or belongs to someone else |
 | `ANSWER_NOT_FOUND` | 404 | The answer is not in that chat |
 | `QUESTION_LIMIT_REACHED` | 429 | The person has asked all `QUESTION_DAILY_LIMIT` questions for today; `detail` says when they can ask again |
+| `NOTHING_TO_CHECK` | 400 | The text to check has no sentences |
+| `TOO_MANY_CLAIMS` | 400 | The text has more than 30 sentences; `detail` says how many |
 | `SHARE_NOT_FOUND` | 404 | The share link does not exist or was removed |
 | `SHARE_SIGN_IN_REQUIRED` | 401 | The link is for signed-in people only |
 | `NOTHING_TO_SHARE` | 400 | The chat has no messages yet |

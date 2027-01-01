@@ -58,12 +58,12 @@ public final class Citations {
         return value instanceof Number number ? number.intValue() : 0;
     }
 
-    static Object pageOf(SourceChunk source) {
+    public static Object pageOf(SourceChunk source) {
         return source.metadata() == null ? null : source.metadata().get(PAGE_NUMBER);
     }
 
     /** The file name from a source's storage path, such as {@code id/report.pdf}. */
-    static String fileNameOf(SourceChunk source) {
+    public static String fileNameOf(SourceChunk source) {
         Object path = source.metadata() == null ? null : source.metadata().get(SOURCE_PATH);
         if (path instanceof String text && !text.isBlank()) {
             return text.substring(text.lastIndexOf('/') + 1);

@@ -64,15 +64,15 @@ class GroundingScorerTest {
 
     @Test
     void citationsMarkupAndCodeDoNotCountAsWords() {
-        assertThat(GroundingScorer.sentences("**Leave** is 24 days [1][2].\n- Carry over 5 [1]"))
+        assertThat(TextMatch.sentences("**Leave** is 24 days [1][2].\n- Carry over 5 [1]"))
                 .containsExactly("Leave is 24 days.", "Carry over 5");
-        assertThat(GroundingScorer.sentences("Run this:\n```\nrm -rf build\n```\nDone."))
+        assertThat(TextMatch.sentences("Run this:\n```\nrm -rf build\n```\nDone."))
                 .containsExactly("Run this:", "Done.");
     }
 
     @Test
     void pluralsMatchTheirSingular() {
-        assertThat(GroundingScorer.words("Claims and approvals")).contains("claim", "approval");
+        assertThat(TextMatch.words("Claims and approvals")).contains("claim", "approval");
     }
 
     @Test

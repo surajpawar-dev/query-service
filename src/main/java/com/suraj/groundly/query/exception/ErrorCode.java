@@ -21,7 +21,9 @@ public enum ErrorCode implements ApiErrorCode {
             HttpStatus.UNSUPPORTED_MEDIA_TYPE, "This kind of recording is not supported"),
     AUDIO_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "The recording is too long"),
     AUDIO_EMPTY(HttpStatus.BAD_REQUEST, "The recording is empty"),
-    TRANSCRIPTION_FAILED(HttpStatus.BAD_GATEWAY, "The recording could not be turned into text");
+    TRANSCRIPTION_FAILED(HttpStatus.BAD_GATEWAY, "The recording could not be turned into text"),
+    NOTHING_TO_CHECK(HttpStatus.BAD_REQUEST, "There is nothing to check"),
+    TOO_MANY_CLAIMS(HttpStatus.BAD_REQUEST, "The text has too many sentences to check at once");
 
     private final HttpStatus status;
     private final String title;

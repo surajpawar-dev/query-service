@@ -55,6 +55,8 @@ app:
       enabled: ${QUERY_REWRITE_ENABLED:true}
       timeout: ${QUERY_REWRITE_TIMEOUT:PT15S}
       history-messages: ${QUERY_REWRITE_HISTORY_MESSAGES:6}
+      # A question in another script, such as Hindi in Devanagari, is also searched in English.
+      translate-for-search: ${QUERY_TRANSLATE_FOR_SEARCH:true}
     # The same question from the same person is answered again from the saved answer, with no
     # search or model call, until it is this old. Follow-up questions are always answered afresh.
     saved-answers:

@@ -45,6 +45,7 @@ public class PromptBuilder {
                 - Keep the answer direct and useful.
                 - After each statement, put the number of the source it comes from in square \
                 brackets, such as [1] or [1][3]. Use only the numbers given in the context.
+                - %s
 
                 Context:
                 %s
@@ -54,7 +55,11 @@ public class PromptBuilder {
                 Question:
                 %s
                 """
-                .formatted(context, history, request.question());
+                .formatted(
+                        QuestionLanguage.answerRule(request.question()),
+                        context,
+                        history,
+                        request.question());
     }
 
     private static String citationBlock(int citation, List<SourceChunk> passages) {

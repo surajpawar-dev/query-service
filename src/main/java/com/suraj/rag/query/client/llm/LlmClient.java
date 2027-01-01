@@ -16,4 +16,10 @@ public interface LlmClient {
      * "and the deposit?" into "What is the deposit for the lease?".
      */
     Mono<String> rewriteQuestion(String question, List<QueryHistoryMessage> history);
+
+    /**
+     * Turns a question asked in another language into English, so it finds passages in English
+     * documents. Only asked for questions not written in the Latin alphabet.
+     */
+    Mono<String> translateForSearch(String question);
 }

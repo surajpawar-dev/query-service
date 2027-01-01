@@ -7,6 +7,7 @@ import com.suraj.rag.query.exception.ErrorCode;
 import com.suraj.rag.query.exception.QueryException;
 import com.suraj.rag.query.platform.error.ApplicationException;
 import com.suraj.rag.query.platform.resilience.ReactiveResilience;
+import com.suraj.rag.query.service.QuestionLanguage;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,14 +26,18 @@ public class OllamaChatClient implements LlmClient {
     private static final String ROLE_ASSISTANT = "assistant";
     private static final String GROUNDED_INSTRUCTIONS =
             "You answer using only the supplied context. If the context is insufficient, say that"
-                    + " clearly.";
+                    + " clearly. Answer in the language the question is asked in.";
     private static final String GENERAL_INSTRUCTIONS =
             "You are a helpful assistant. Use the conversation history when it is relevant. Keep"
-                    + " answers direct and useful.";
+                    + " answers direct and useful. ";
     private static final String REWRITE_INSTRUCTIONS =
             "Rewrite the last question so it can be understood without the conversation. Keep its"
                     + " meaning, name what words like it, they or that refer to, and do not answer"
                     + " it. Reply with the rewritten question only.";
+    private static final String TRANSLATE_INSTRUCTIONS =
+            "Translate the question into English so it can be used to search English documents."
+                    + " Keep names, numbers and codes as they are, and do not answer it. Reply with"
+                    + " the English question only.";
     private static final double REWRITE_TEMPERATURE = 0.0;
 
     private final WebClient webClient;
@@ -57,12 +62,20 @@ public class OllamaChatClient implements LlmClient {
 
     @Override
     public Flux<String> streamDirectAnswer(String question, List<QueryHistoryMessage> history) {
-        return streamAnswer(GENERAL_INSTRUCTIONS, history, question);
+        return streamAnswer(
+                GENERAL_INSTRUCTIONS + QuestionLanguage.answerRule(question), history, question);
     }
 
     @Override
     public Mono<String> rewriteQuestion(String question, List<QueryHistoryMessage> history) {
         return streamAnswer(REWRITE_INSTRUCTIONS, history, question, REWRITE_TEMPERATURE)
+                .collect(StringBuilder::new, StringBuilder::append)
+                .map(StringBuilder::toString);
+    }
+
+    @Override
+    public Mono<String> translateForSearch(String question) {
+        return streamAnswer(TRANSLATE_INSTRUCTIONS, List.of(), question, REWRITE_TEMPERATURE)
                 .collect(StringBuilder::new, StringBuilder::append)
                 .map(StringBuilder::toString);
     }

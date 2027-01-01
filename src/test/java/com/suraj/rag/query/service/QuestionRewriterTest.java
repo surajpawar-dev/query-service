@@ -100,6 +100,45 @@ class QuestionRewriterTest {
     }
 
     @Test
+    void aQuestionInAnotherScriptIsAlsoSearchedInEnglish() {
+        String hindi = "छुट्टी के कितने दिन मिलते हैं?";
+        when(llm.translateForSearch(hindi))
+                .thenReturn(Mono.just("How many leave days do I get?\n"));
+
+        StepVerifier.create(rewriter(true, 6).searchQuery(hindi, List.of()))
+                .expectNext(
+                        new SearchQuery(
+                                "How many leave days do I get?\n" + hindi,
+                                "How many leave days do I get?\n" + hindi))
+                .verifyComplete();
+        assertThat(count(QuestionRewriter.TRANSLATED)).isEqualTo(1.0);
+    }
+
+    @Test
+    void aFailedOrUntranslatedAnswerLeavesTheQuestionAsAsked() {
+        String hindi = "छुट्टी के कितने दिन मिलते हैं?";
+        when(llm.translateForSearch(hindi))
+                .thenReturn(Mono.error(new IllegalStateException("down")))
+                .thenReturn(Mono.just(hindi));
+
+        StepVerifier.create(rewriter(true, 6).searchQuery(hindi, List.of()))
+                .expectNext(SearchQuery.of(hindi))
+                .verifyComplete();
+        StepVerifier.create(rewriter(true, 6).searchQuery(hindi, List.of()))
+                .expectNext(SearchQuery.of(hindi))
+                .verifyComplete();
+        assertThat(count(QuestionRewriter.TRANSLATED)).isZero();
+    }
+
+    @Test
+    void latinScriptQuestionsAreNotTranslated() {
+        StepVerifier.create(rewriter(true, 6).searchQuery("¿Cuántos días de permiso?", List.of()))
+                .expectNext(SearchQuery.of("¿Cuántos días de permiso?"))
+                .verifyComplete();
+        verifyNoInteractions(llm);
+    }
+
+    @Test
     void withRewritingOffTheConversationIsSearchedAsBefore() {
         StepVerifier.create(rewriter(false, 6).searchQuery(FOLLOW_UP, HISTORY))
                 .expectNext(new SearchQuery(COMBINED, FOLLOW_UP))
@@ -110,7 +149,8 @@ class QuestionRewriterTest {
     private QuestionRewriter rewriter(boolean enabled, int historyMessages) {
         return new QuestionRewriter(
                 llm,
-                new QuestionRewriteProperties(enabled, Duration.ofSeconds(5), historyMessages),
+                new QuestionRewriteProperties(
+                        enabled, Duration.ofSeconds(5), historyMessages, true),
                 new QueryProperties(2000, true),
                 meters);
     }

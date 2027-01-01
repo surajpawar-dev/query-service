@@ -16,7 +16,9 @@ import reactor.core.publisher.Mono;
  * Picks what to search for. A question with no earlier messages is searched as asked. A follow-up
  * is rewritten by the model into a full question, so "and can I carry them over?" searches for
  * carrying over leave days. If the model is slow, fails or answers with nothing usable, the earlier
- * messages and the question are searched together, as before.
+ * messages and the question are searched together, as before. A question written in another script,
+ * such as Hindi in Devanagari, is also translated into English and both are searched, so it finds
+ * passages in English documents as well as in its own language.
  */
 @Slf4j
 @Component
@@ -26,6 +28,7 @@ public class QuestionRewriter {
     static final String OUTCOME_TAG = "outcome";
     static final String REWRITTEN = "rewritten";
     static final String FELL_BACK = "fell_back";
+    static final String TRANSLATED = "translated";
 
     private static final String USER_ROLE = "user";
     private static final String ROLE_SEPARATOR = ": ";
@@ -38,6 +41,7 @@ public class QuestionRewriter {
     private final QueryProperties queryProperties;
     private final Counter rewrittenCount;
     private final Counter fellBackCount;
+    private final Counter translatedCount;
 
     public QuestionRewriter(
             LlmClient llmClient,
@@ -49,9 +53,41 @@ public class QuestionRewriter {
         this.queryProperties = queryProperties;
         this.rewrittenCount = meterRegistry.counter(REWRITTEN_METRIC, OUTCOME_TAG, REWRITTEN);
         this.fellBackCount = meterRegistry.counter(REWRITTEN_METRIC, OUTCOME_TAG, FELL_BACK);
+        this.translatedCount = meterRegistry.counter(REWRITTEN_METRIC, OUTCOME_TAG, TRANSLATED);
     }
 
     public Mono<SearchQuery> searchQuery(String question, List<QueryHistoryMessage> history) {
+        return followUp(question, history).flatMap(this::withEnglish);
+    }
+
+    private Mono<SearchQuery> withEnglish(SearchQuery query) {
+        if (!properties.translateForSearch()
+                || QuestionLanguage.nonLatinScript(query.question()).isEmpty()) {
+            return Mono.just(query);
+        }
+        return llmClient
+                .translateForSearch(query.question())
+                .timeout(properties.timeout())
+                .map(QuestionRewriter::clean)
+                .filter(this::usableRewrite)
+                .filter(english -> QuestionLanguage.nonLatinScript(english).isEmpty())
+                .doOnNext(english -> translatedCount.increment())
+                .map(
+                        english ->
+                                new SearchQuery(
+                                        english + LINE_BREAK + query.text(),
+                                        english + LINE_BREAK + query.question()))
+                .onErrorResume(
+                        failure -> {
+                            log.warn(
+                                    "Searching without an English translation; it failed: {}",
+                                    failure.toString());
+                            return Mono.empty();
+                        })
+                .defaultIfEmpty(query);
+    }
+
+    private Mono<SearchQuery> followUp(String question, List<QueryHistoryMessage> history) {
         List<QueryHistoryMessage> earlier = usable(history);
         if (earlier.isEmpty()) {
             return Mono.just(SearchQuery.of(question));

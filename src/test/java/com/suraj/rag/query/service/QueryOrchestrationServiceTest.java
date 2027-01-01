@@ -78,7 +78,7 @@ class QueryOrchestrationServiceTest {
                 reranker,
                 new QuestionRewriter(
                         llmClient,
-                        new QuestionRewriteProperties(true, Duration.ofSeconds(5), 6),
+                        new QuestionRewriteProperties(true, Duration.ofSeconds(5), 6, true),
                         new QueryProperties(2000, true),
                         new SimpleMeterRegistry()));
     }

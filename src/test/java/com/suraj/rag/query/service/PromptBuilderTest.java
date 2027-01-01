@@ -73,7 +73,8 @@ class PromptBuilderTest {
                                 + "Ask the finance team first.\n")
                 .contains("[2] document " + documentId + "\nNo page here.")
                 .containsOnlyOnce("page 3")
-                .contains("square brackets, such as [1]");
+                .contains("square brackets, such as [1]")
+                .contains("same language as the question");
     }
 
     @Test

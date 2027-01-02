@@ -99,8 +99,12 @@ public class GroundlyAccount {
             return running;
         }
         AtomicReference<Mono<Authentication>> self = new AtomicReference<>();
+        // Cleared as the result arrives, before anyone sees it, so a later renewal never gets this
+        // finished sign-in back; and again if everyone waiting cancels.
         Mono<Authentication> started =
-                signIn().doFinally(signal -> pending.compareAndSet(self.get(), null)).cache();
+                signIn().doOnEach(signal -> pending.compareAndSet(self.get(), null))
+                        .doFinally(signal -> pending.compareAndSet(self.get(), null))
+                        .cache();
         self.set(started);
         if (pending.compareAndSet(null, started)) {
             return started;

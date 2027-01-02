@@ -579,6 +579,51 @@ curl -s http://localhost:8083/api/v1/transcriptions -H "Authorization: Bearer $T
 Send `X-Correlation-Id` to follow one question through the logs of every service; the service
 makes one up when it is missing and returns it in the response.
 
+### Slack app
+
+With `SLACK_ENABLED=true`, people ask their documents from Slack: `/groundly How many leave days
+do I get?` answers in the channel, and a message that mentions the app is answered in its thread.
+Each answer keeps its citations, lists the passages it came from with file and page, and shows how
+well the documents back it, such as `Backed by your documents · 92/100 · 2 of 2 sentences found in
+the sources`.
+
+| Endpoint | What Slack sends there |
+|---|---|
+| `POST /api/v1/slack/commands` | the slash command, as a form |
+| `POST /api/v1/slack/events` | the address check when the app is set up, then `app_mention` events |
+
+Both are open to the internet and guarded by Slack's signature instead of a login: every request
+must carry `X-Slack-Signature`, an HMAC-SHA256 of `v0:<timestamp>:<body>` with the app's signing
+secret, and a timestamp under `SLACK_MAX_REQUEST_AGE` old. Anything else gets `401`. Slack needs a
+reply within three seconds, so the command is acknowledged at once and the answer follows at the
+command's `response_url`, which must start with `SLACK_RESPONSE_URL_PREFIX`. At most
+`SLACK_MAX_CONCURRENT_ANSWERS` answers run at once; past that people are asked to try again. An
+event Slack sends twice is answered once, and messages from bots, this app's own included, are
+never answered.
+
+The app answers as one Groundly account. With login on, set `SLACK_GROUNDLY_API_KEY` to a personal
+API key of that account: it is swapped at `SLACK_AUTH_BASE_URL` for a short access token, kept until
+a minute before it ends. The app sees only that account's documents, is never an admin, and its
+questions count toward that account's daily limit. Questions from Slack aren't saved as chats.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SLACK_ENABLED` | `false` | Turns the endpoints on; off, they are `404` |
+| `SLACK_SIGNING_SECRET` | | The app's signing secret; needed |
+| `SLACK_BOT_TOKEN` | | The app's `xoxb-` token; needed for mentions |
+| `SLACK_GROUNDLY_API_KEY` | | The account the app answers as; needed with login on |
+| `SLACK_AUTH_BASE_URL` | `http://localhost:8084` | Where the auth service is |
+| `SLACK_API_BASE_URL` | `https://slack.com/api` | Slack's Web API |
+| `SLACK_RESPONSE_URL_PREFIX` | `https://hooks.slack.com/` | The only address a command's answer goes to |
+| `SLACK_MAX_REQUEST_AGE` | `PT5M` | Older signed requests are refused |
+| `SLACK_ANSWER_TIMEOUT` | `PT2M` | Longest one answer may take |
+| `SLACK_MAX_CONCURRENT_ANSWERS` | `8` | Answers worked on at once |
+| `SLACK_TOP_K` | `8` | Passages searched for each question |
+| `SLACK_COMMAND_ANSWERS_IN_CHANNEL` | `true` | `false` shows a command's answer only to whoever asked |
+| `SLACK_APP_URL` | | Linked under each answer as "Open Groundly" |
+
+Setting up the app in Slack is in the [platform README](https://github.com/surajpawar-dev/document-rag-platform#slack-app).
+
 ## Tracing and metrics
 
 - **Traces:** spans go over OTLP when `TRACING_EXPORT_ENABLED=true`, to

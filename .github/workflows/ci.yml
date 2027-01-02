@@ -31,6 +31,19 @@ jobs:
           # Sonar needs the history to tell new code from old
           fetch-depth: 0
 
+      # A Flyway file that reached main may already have run on sit, uat or prod. Editing or
+      # removing it makes those databases refuse to start, so a change needs a new V file.
+      - name: Check migrations already on main are unchanged
+        run: |
+          git fetch -q origin main
+          base=$(git merge-base origin/main HEAD)
+          changed=$(git diff --name-status "$base" HEAD -- src/main/resources/db/migration | grep -v '^A' || true)
+          if [ -n "$changed" ]; then
+            echo "::error::These migrations were already on main. Add a new V file instead:"
+            echo "$changed"
+            exit 1
+          fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

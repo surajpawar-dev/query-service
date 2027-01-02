@@ -106,6 +106,24 @@ app:
     request-timeout: ${LLM_REQUEST_TIMEOUT:PT2M}
     temperature: ${LLM_TEMPERATURE:0.2}
     max-context-characters: ${LLM_MAX_CONTEXT_CHARACTERS:12000}
+  # The Slack app: /groundly and @Groundly answer from one Groundly account's documents, with the
+  # citations and how well the documents back the answer. Off until the app is set up in Slack.
+  slack:
+    enabled: ${SLACK_ENABLED:false}
+    signing-secret: ${SLACK_SIGNING_SECRET:}
+    # Needed to answer mentions; slash commands work without it.
+    bot-token: ${SLACK_BOT_TOKEN:}
+    # A personal API key of the account the app answers as. Needed when login is on.
+    groundly-api-key: ${SLACK_GROUNDLY_API_KEY:}
+    auth-base-url: ${SLACK_AUTH_BASE_URL:http://localhost:8084}
+    api-base-url: ${SLACK_API_BASE_URL:https://slack.com/api}
+    response-url-prefix: ${SLACK_RESPONSE_URL_PREFIX:https://hooks.slack.com/}
+    max-request-age: ${SLACK_MAX_REQUEST_AGE:PT5M}
+    answer-timeout: ${SLACK_ANSWER_TIMEOUT:PT2M}
+    max-concurrent-answers: ${SLACK_MAX_CONCURRENT_ANSWERS:8}
+    top-k: ${SLACK_TOP_K:8}
+    command-answers-in-channel: ${SLACK_COMMAND_ANSWERS_IN_CHANNEL:true}
+    app-url: ${SLACK_APP_URL:}
 
 security:
   # Login. When enabled, API calls need a token from groundly-auth-service, and the token is passed

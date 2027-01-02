@@ -65,6 +65,10 @@ class SecurityConfig {
                                             .permitAll()
                                             .pathMatchers(HttpMethod.GET, ApiPaths.SHARED_VIEW)
                                             .permitAll()
+                                            // Slack signs its requests; the Slack controller checks
+                                            // the signature instead of a token.
+                                            .pathMatchers(HttpMethod.POST, ApiPaths.SLACK_ALL)
+                                            .permitAll()
                                             .anyExchange()
                                             .authenticated())
                     .oauth2ResourceServer(

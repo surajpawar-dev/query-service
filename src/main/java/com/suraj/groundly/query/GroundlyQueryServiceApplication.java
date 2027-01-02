@@ -10,6 +10,7 @@ import com.suraj.groundly.query.config.QuestionRewriteProperties;
 import com.suraj.groundly.query.config.RetrievalProperties;
 import com.suraj.groundly.query.config.SavedAnswerProperties;
 import com.suraj.groundly.query.config.SecurityProperties;
+import com.suraj.groundly.query.config.SlackProperties;
 import com.suraj.groundly.query.config.TranscriptionProperties;
 import com.suraj.groundly.query.config.UsageLimitProperties;
 import org.springframework.boot.SpringApplication;
@@ -28,6 +29,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
     RetrievalProperties.class,
     SavedAnswerProperties.class,
     SecurityProperties.class,
+    SlackProperties.class,
     TranscriptionProperties.class,
     UsageLimitProperties.class
 })

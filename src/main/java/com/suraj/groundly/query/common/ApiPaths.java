@@ -28,6 +28,10 @@ public final class ApiPaths {
     public static final String USAGE = "/api/v1/usage";
     public static final String TRANSCRIPTIONS = "/api/v1/transcriptions";
     public static final String TRANSCRIPTION_CONFIG = "/config";
+    public static final String SLACK = "/api/v1/slack";
+    public static final String SLACK_ALL = "/api/v1/slack/**";
+    public static final String SLACK_COMMANDS = "/commands";
+    public static final String SLACK_EVENTS = "/events";
 
     public static final String ACTUATOR_HEALTH_ROOT = "/actuator/health";
     public static final String ACTUATOR_HEALTH = "/actuator/health/**";

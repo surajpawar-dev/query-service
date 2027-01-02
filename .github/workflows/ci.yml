@@ -22,7 +22,11 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     env:
+      IMAGE_NAME: groundly-query-service
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
     steps:
@@ -81,7 +85,28 @@ jobs:
         run: ./mvnw -B -ntp sonar:sonar -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN"
 
       - name: Build the Docker image
-        run: docker build --tag groundly-query-service:ci .
+        run: >-
+          docker build --tag "$IMAGE_NAME:ci"
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --label "org.opencontainers.image.revision=${{ github.sha }}"
+          .
+
+      # On main and the env branches the image goes to GitHub's registry with a number that is never
+      # reused, <branch>-<run number> such as dev-42, so each env can run and roll back to an exact
+      # build. sha-<commit> and the branch name (always the newest) point at the same image.
+      # Pull requests only build it.
+      - name: Publish the image
+        if: github.event_name != 'pull_request' && contains(fromJSON('["main", "dev", "sit", "uat", "prod"]'), github.ref_name)
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$IMAGE_NAME"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for tag in "$GITHUB_REF_NAME-$GITHUB_RUN_NUMBER" "sha-${GITHUB_SHA::7}" "$GITHUB_REF_NAME"; do
+            docker tag "$IMAGE_NAME:ci" "$image:$tag"
+            docker push --quiet "$image:$tag"
+          done
+          echo "Published \`$image:$GITHUB_REF_NAME-$GITHUB_RUN_NUMBER\`" >> "$GITHUB_STEP_SUMMARY"
 
   dependency-check:
     name: Dependency vulnerability scan

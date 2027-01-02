@@ -275,6 +275,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every
 `dev`, `sit`, `uat` and `prod`:
 
 - `verify`, an upload of the coverage report and a Docker image build
+- on `main`, `dev`, `sit`, `uat` and `prod`, the image is published as
+  `ghcr.io/surajpawar-dev/groundly-query-service:<branch>-<run number>` (such as `dev-42`), plus
+  `sha-<commit>` and `<branch>` for the newest. Deploy the numbered tag, so a rollback is picking
+  the previous number
 - the dependency scan, which fails on a known vulnerability scored 7 or higher and also runs
   every Monday. A checked finding that does not apply goes in `dependency-check-suppressions.xml`
   with a note and a review date

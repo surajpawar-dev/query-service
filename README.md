@@ -532,6 +532,7 @@ Every error is an RFC 7807 problem (`application/problem+json`) with a stable `c
 | `SHARE_NOT_FOUND` | 404 | The share link does not exist or was removed |
 | `SHARE_SIGN_IN_REQUIRED` | 401 | The link is for signed-in people only |
 | `NOTHING_TO_SHARE` | 400 | The chat has no messages yet |
+| `SIGN_IN_REQUIRED` | 403 | A service, or a call with login off, asked for a person's own data |
 | `TRANSCRIPTION_DISABLED` | 404 | A recording was sent while `TRANSCRIPTION_ENABLED` is off |
 | `AUDIO_EMPTY` | 400 | The recording had no bytes |
 | `AUDIO_TOO_LARGE` | 413 | The recording is bigger than `TRANSCRIPTION_MAX_AUDIO_SIZE` |
@@ -553,6 +554,22 @@ request only accepts `text/event-stream`, so the caller can always read the reas
 A limit of `0` means the caller has none (an admin, a service, or anyone while login is off).
 Counts are kept per person and day in the `daily_usage` table, one atomic step per question, and
 counts older than a month are cleared.
+
+### Download or delete your own data
+
+`GET /api/v1/me/data` returns everything this service keeps for the signed-in person: every chat
+with its messages, answer ratings, shared links (without the secret part of the link), watched
+questions and daily question counts. The response is never cached.
+
+`DELETE /api/v1/me/data` deletes all of it in one transaction and says how much went:
+
+```json
+{ "chats": 4, "feedback": 2, "watchedQuestions": 1 }
+```
+
+It is safe to call again. Only a person's own sign-in works here: a service token gets
+`403 SIGN_IN_REQUIRED`, and so does any call while login is off, so the shared local chats can't be
+wiped this way. The UI calls this as part of deleting an account.
 
 ### Speech to text
 

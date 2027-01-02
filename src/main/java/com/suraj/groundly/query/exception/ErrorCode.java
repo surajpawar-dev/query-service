@@ -27,7 +27,8 @@ public enum ErrorCode implements ApiErrorCode {
     WATCH_NOT_FOUND(HttpStatus.NOT_FOUND, "Watched question not found"),
     WATCH_LIMIT_REACHED(HttpStatus.CONFLICT, "You are watching as many questions as you can"),
     SLACK_SIGNATURE_INVALID(HttpStatus.UNAUTHORIZED, "The request is not signed by Slack"),
-    SLACK_REQUEST_INVALID(HttpStatus.BAD_REQUEST, "The Slack request could not be read");
+    SLACK_REQUEST_INVALID(HttpStatus.BAD_REQUEST, "The Slack request could not be read"),
+    SIGN_IN_REQUIRED(HttpStatus.FORBIDDEN, "Sign in as yourself to manage your data");
 
     private final HttpStatus status;
     private final String title;

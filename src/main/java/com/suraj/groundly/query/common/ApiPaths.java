@@ -26,6 +26,10 @@ public final class ApiPaths {
     public static final String SHARED_CONTINUE = "/{token}/continue";
     public static final String FEEDBACK = "/api/v1/feedback";
     public static final String USAGE = "/api/v1/usage";
+
+    /** The signed-in person's own data, for account download and delete. */
+    public static final String MY_DATA = "/api/v1/me/data";
+
     public static final String TRANSCRIPTIONS = "/api/v1/transcriptions";
     public static final String TRANSCRIPTION_CONFIG = "/config";
     public static final String SLACK = "/api/v1/slack";

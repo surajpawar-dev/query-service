@@ -2,6 +2,7 @@ package com.suraj.groundly.query.repository;
 
 import com.suraj.groundly.query.entity.DailyUsage;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -38,4 +39,11 @@ public interface DailyUsageRepository extends JpaRepository<DailyUsage, DailyUsa
     @Modifying
     @Query("delete from DailyUsage u where u.key.ownerId = :ownerId and u.key.usageDay < :before")
     int deleteBefore(@Param("ownerId") String ownerId, @Param("before") LocalDate before);
+
+    @Query("select u from DailyUsage u where u.key.ownerId = :ownerId order by u.key.usageDay")
+    List<DailyUsage> findAllOwnedBy(@Param("ownerId") String ownerId);
+
+    @Modifying
+    @Query("delete from DailyUsage u where u.key.ownerId = :ownerId")
+    int deleteAllOwnedBy(@Param("ownerId") String ownerId);
 }

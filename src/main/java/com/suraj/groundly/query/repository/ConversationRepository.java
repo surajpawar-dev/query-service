@@ -9,12 +9,20 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ConversationRepository extends JpaRepository<Conversation, UUID> {
 
     Page<Conversation> findByOwnerId(String ownerId, Pageable pageable);
+
+    List<Conversation> findAllByOwnerIdOrderByCreatedAtAsc(String ownerId);
+
+    /** Messages, feedback and shared links go with each chat through the database's cascades. */
+    @Modifying
+    @Query("delete from Conversation x where x.ownerId = :ownerId")
+    int deleteAllOwnedBy(@Param("ownerId") String ownerId);
 
     Optional<Conversation> findByIdAndOwnerId(UUID id, String ownerId);
 

@@ -19,6 +19,10 @@ public interface SavedAnswerRepository extends JpaRepository<SavedAnswer, UUID> 
     int deleteExpired(@Param("ownerId") String ownerId, @Param("now") Instant now);
 
     @Modifying
+    @Query("delete from SavedAnswer x where x.ownerId = :ownerId")
+    int deleteAllOwnedBy(@Param("ownerId") String ownerId);
+
+    @Modifying
     @Query(
             "delete from SavedAnswer a where a.ownerId = :ownerId"
                     + " and a.questionHash = :questionHash")
